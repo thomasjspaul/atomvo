@@ -17,6 +17,7 @@ import type {
   WorkoutTemplate,
   WorkoutTemplateItem,
 } from "../shared/types";
+import { cleanCriteria, type SlotCriteria } from "../shared/muscles";
 
 export const genId = () => crypto.randomUUID();
 export const nowIso = () => new Date().toISOString();
@@ -283,7 +284,18 @@ export function rowToWorkoutTemplateItem(r: Record<string, unknown>): WorkoutTem
     target_rpe: r.target_rpe == null ? null : Number(r.target_rpe),
     notes: r.notes == null ? null : String(r.notes),
     group_key: r.group_key == null ? null : String(r.group_key),
+    slot: parseSlotJson(r.slot_json),
   };
+}
+
+/** slot_json → cleaned criteria, or null when absent/unparseable. */
+export function parseSlotJson(raw: unknown): SlotCriteria | null {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    return cleanCriteria(JSON.parse(raw));
+  } catch {
+    return null;
+  }
 }
 
 export function rowToWorkoutTemplate(

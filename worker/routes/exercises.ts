@@ -218,6 +218,7 @@ exercises.get("/recent", async (c) => {
        FROM workout_exercises we
        JOIN workout_sessions s ON s.id = we.session_id
        LEFT JOIN exercise_catalog ec ON ec.id = we.catalog_id
+      WHERE we.slot_pending = 0
       GROUP BY we.norm_name
       ORDER BY last_at DESC
       LIMIT ?`,
@@ -258,6 +259,7 @@ exercises.get("/pick-groups", async (c) => {
              FROM workout_template_items ti
              LEFT JOIN exercise_catalog ec ON ec.id = ti.catalog_id
             WHERE ti.template_id IN (${tIds.map(() => "?").join(",")})
+              AND ti.slot_json IS NULL
             ORDER BY ti.position`,
         )
           .bind(...tIds)
@@ -271,6 +273,7 @@ exercises.get("/pick-groups", async (c) => {
              FROM workout_exercises we
              LEFT JOIN exercise_catalog ec ON ec.id = we.catalog_id
             WHERE we.session_id IN (${sIds.map(() => "?").join(",")})
+              AND we.slot_pending = 0
             ORDER BY we.position, we.created_at`,
         )
           .bind(...sIds)

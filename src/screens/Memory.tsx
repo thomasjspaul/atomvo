@@ -115,7 +115,8 @@ export function Memory() {
         Baseline workouts
       </h2>
       <p className="mb-2 text-[11px] text-[var(--text-dim)]">
-        Reusable session plans (Upper 1, Lower 1…). Start one from the Gym tab.
+        Reusable session plans (Upper 1, Lower 1…). Use specific exercises, or muscle slots
+        where you choose the exercise on the day. Start one from the Gym tab.
       </p>
       <div className="space-y-2">
         {templates.data?.templates.length === 0 && (
@@ -153,6 +154,11 @@ export function Memory() {
               <ol className="mt-1.5 list-decimal space-y-0.5 pl-4 text-[11px] text-[var(--text-dim)]">
                 {groupTemplateItems(t.items).map(({ primary, alternatives }) => (
                   <li key={primary.id}>
+                    {primary.slot && (
+                      <span className="mr-1 rounded bg-[var(--surface-2)] px-1 text-[9px] font-medium uppercase">
+                        muscles
+                      </span>
+                    )}
                     {primary.name}
                     {primary.target_sets != null &&
                       ` — ${primary.target_sets}${
@@ -161,7 +167,7 @@ export function Memory() {
                     {alternatives.length > 0 && (
                       <span className="italic">
                         {" "}
-                        · or {alternatives.map((a) => a.name).join(", ")}
+                        · {primary.slot ? "try" : "or"} {alternatives.map((a) => a.name).join(", ")}
                       </span>
                     )}
                   </li>

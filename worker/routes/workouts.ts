@@ -558,7 +558,8 @@ workouts.patch("/:id/exercises/:exId", async (c) => {
           ? String(ex.catalog_id)
           : null,
     );
-    fields.push("name = ?", "norm_name = ?", "catalog_id = ?");
+    // Choosing an exercise fills a muscle slot.
+    fields.push("name = ?", "norm_name = ?", "catalog_id = ?", "slot_pending = 0");
     vals.push(reResolved.name, reResolved.norm_name, reResolved.catalog_id);
   }
   if (!fields.length) return c.json({ error: "nothing to update" }, 400);
@@ -602,11 +603,14 @@ workouts.post("/:id/exercises/:exId/sets", async (c) => {
   const sessionId = c.req.param("id");
   const exId = c.req.param("exId");
   const ex = await c.env.DB.prepare(
-    "SELECT catalog_id, norm_name FROM workout_exercises WHERE id = ? AND session_id = ?",
+    "SELECT catalog_id, norm_name, slot_pending FROM workout_exercises WHERE id = ? AND session_id = ?",
   )
     .bind(exId, sessionId)
-    .first<{ catalog_id: string | null; norm_name: string }>();
+    .first<{ catalog_id: string | null; norm_name: string; slot_pending: number }>();
   if (!ex) return c.json({ error: "not found" }, 404);
+  if (Number(ex.slot_pending) === 1) {
+    return c.json({ error: "choose an exercise for this slot first" }, 400);
+  }
 
   const s = await getSettings(c.env);
   const b = await c.req

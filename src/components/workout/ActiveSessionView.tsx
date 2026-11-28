@@ -37,7 +37,7 @@ export function ActiveSessionView({
   const planPicks = (
     templates.data?.templates.find((t) => t.id === session.template_id)?.items ?? []
   )
-    .filter((it) => !addedNorms.has(it.norm_name))
+    .filter((it) => !it.slot && !addedNorms.has(it.norm_name))
     .map((it) => ({ name: it.name, catalog_id: it.catalog_id }));
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -122,6 +122,7 @@ export function ActiveSessionView({
           sessionId={session.id}
           exercise={ex}
           imperial={imperial}
+          addedNames={session.exercises.filter((e) => !e.slot_pending).map((e) => e.name)}
           canMoveUp={i > 0}
           canMoveDown={i < session.exercises.length - 1}
           onMoveUp={() => move(i, i - 1)}
@@ -142,7 +143,7 @@ export function ActiveSessionView({
       {searchOpen && (
         <ExerciseSearchSheet
           planPicks={planPicks}
-          addedNames={session.exercises.map((e) => e.name)}
+          addedNames={session.exercises.filter((e) => !e.slot_pending).map((e) => e.name)}
           onClose={() => setSearchOpen(false)}
           onAdd={(payload) =>
             addExercise.mutate({

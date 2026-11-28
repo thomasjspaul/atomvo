@@ -22,6 +22,7 @@ import {
   rowToWorkoutSession,
   rowToWorkoutSet,
   rowToWorkoutTemplate,
+  parseSlotJson,
   rowToWorkoutTemplateItem,
 } from "./db";
 import { addDays } from "./time";
@@ -270,6 +271,18 @@ async function catalogExtras(env: Env, catalogId: string | null): Promise<Catalo
   return { ...base, alternatives };
 }
 
+/** workout_exercises.slot_json → {label, targets, movements}, or null. */
+function parseSessionSlot(raw: unknown): WorkoutExercise["slot"] {
+  const crit = parseSlotJson(raw);
+  if (!crit || typeof raw !== "string") return null;
+  try {
+    const label = String((JSON.parse(raw) as { label?: unknown }).label ?? "").trim();
+    return { label: label || "Muscle slot", ...crit };
+  } catch {
+    return null;
+  }
+}
+
 /** Full nested session payload: exercises, their sets, "last time", how-to + alternatives. */
 export async function sessionDetail(
   env: Env,
@@ -323,18 +336,51 @@ export async function sessionDetail(
     for (const row of rows.results) altMeta.set(String(row.id), row);
   }
 
+  // Muscle slots: what was picked for the same baseline slot most recently.
+  const slotKeys = [
+    ...new Set(exRes.results.map((r) => r.slot_key).filter((k) => k != null).map(String)),
+  ];
+  const slotLast = new Map<string, WorkoutExercise["slot_last"]>();
+  if (slotKeys.length) {
+    const rows = await env.DB.prepare(
+      `SELECT we.slot_key AS slot_key, we.catalog_id AS catalog_id,
+              COALESCE(ec.canonical_name, we.name) AS name, ws.tracking_date AS tracking_date
+         FROM workout_exercises we
+         JOIN workout_sessions ws ON ws.id = we.session_id AND ws.status = 'finished'
+         LEFT JOIN exercise_catalog ec ON ec.id = we.catalog_id
+        WHERE we.slot_key IN (${slotKeys.map(() => "?").join(",")})
+          AND we.slot_pending = 0 AND we.session_id != ?
+        ORDER BY ws.tracking_date DESC, ws.started_at DESC`,
+    )
+      .bind(...slotKeys, sessionId)
+      .all<Record<string, unknown>>();
+    for (const row of rows.results) {
+      const key = String(row.slot_key);
+      if (slotLast.has(key)) continue;
+      slotLast.set(key, {
+        name: String(row.name),
+        catalog_id: row.catalog_id == null ? null : String(row.catalog_id),
+        tracking_date: String(row.tracking_date),
+      });
+    }
+  }
+
   const exercises: WorkoutExercise[] = await Promise.all(
     exRes.results.map(async (r): Promise<WorkoutExercise> => {
       const exId = String(r.id);
       const catalogId = r.catalog_id == null ? null : String(r.catalog_id);
       const normName = String(r.norm_name);
+      const pending = Number(r.slot_pending ?? 0) === 1;
+      const slot = parseSessionSlot(r.slot_json);
       const [last, extra] = await Promise.all([
-        lastPerformance(env, {
-          normName,
-          catalogId,
-          beforeDate: addDays(session.tracking_date, 1),
-          excludeSessionId: sessionId,
-        }),
+        pending
+          ? Promise.resolve(null)
+          : lastPerformance(env, {
+              normName,
+              catalogId,
+              beforeDate: addDays(session.tracking_date, 1),
+              excludeSessionId: sessionId,
+            }),
         catalogExtras(env, catalogId),
       ]);
 
@@ -382,6 +428,9 @@ export async function sessionDetail(
         description: extra.description,
         primary_muscle: extra.primary_muscle,
         secondary_muscles: extra.secondary_muscles,
+        slot,
+        slot_pending: pending && slot != null,
+        slot_last: r.slot_key == null ? null : (slotLast.get(String(r.slot_key)) ?? null),
       };
     }),
   );
@@ -516,25 +565,57 @@ export async function seedSessionFromTemplate(
   await env.DB.batch(
     slots.map((slot, i) => {
       const primary = slot[0];
+      const crit = parseSlotJson(primary.slot_json);
+      const targets = [
+        primary.target_sets == null ? null : Number(primary.target_sets),
+        primary.target_reps == null ? null : String(primary.target_reps),
+        primary.notes == null ? null : String(primary.notes),
+      ] as const;
+      const insert = env.DB.prepare(
+        `INSERT INTO workout_exercises
+           (id, session_id, catalog_id, name, norm_name, position, target_sets, target_reps, notes,
+            alt_json, slot_json, slot_key, slot_pending, created_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      );
+      if (crit) {
+        // Muscle slot: a placeholder until an exercise is chosen. Its other rows
+        // are the user's suggested exercises.
+        const suggestions = slot.slice(1).map((g) => ({
+          name: String(g.name),
+          catalog_id: g.catalog_id == null ? null : String(g.catalog_id),
+        }));
+        const label = String(primary.name);
+        return insert.bind(
+          genId(),
+          sessionId,
+          null,
+          label,
+          "",
+          i,
+          ...targets,
+          suggestions.length ? JSON.stringify(suggestions) : null,
+          JSON.stringify({ label, ...crit }),
+          primary.group_key == null ? null : String(primary.group_key),
+          1,
+          now,
+        );
+      }
       const roster = slot.map((g) => ({
         name: String(g.name),
         catalog_id: g.catalog_id == null ? null : String(g.catalog_id),
       }));
-      return env.DB.prepare(
-        `INSERT INTO workout_exercises
-           (id, session_id, catalog_id, name, norm_name, position, target_sets, target_reps, notes, alt_json, created_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-      ).bind(
+      return insert.bind(
         genId(),
         sessionId,
         primary.catalog_id == null ? null : String(primary.catalog_id),
         String(primary.name),
         String(primary.norm_name),
         i,
-        primary.target_sets == null ? null : Number(primary.target_sets),
-        primary.target_reps == null ? null : String(primary.target_reps),
-        primary.notes == null ? null : String(primary.notes),
+        ...targets,
         roster.length > 1 ? JSON.stringify(roster) : null,
+        null,
+        null,
+        0,
         now,
       );
     }),

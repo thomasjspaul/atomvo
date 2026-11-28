@@ -1,3 +1,6 @@
+import type { SlotCriteria } from "./muscles";
+export type { SlotCriteria } from "./muscles";
+
 // Types shared between the Worker API and the React client.
 // Keep this file dependency-free.
 
@@ -342,7 +345,7 @@ export interface BarcodeLookup {
   image_url: string | null;
 }
 
-// ---- gym ----------------------------------------------------------------
+// ---- gym ------------------------------------------------------------
 
 export type GymReportType = "sessions" | "sets" | "exercise_summary" | "personal_records";
 export type WorkoutStatus = "active" | "finished" | "abandoned";
@@ -451,6 +454,12 @@ export interface WorkoutExercise {
   description: string | null;
   primary_muscle: string | null;
   secondary_muscles: string[];
+  /** Seeded from a muscle slot: its label and criteria. Null for ordinary exercises. */
+  slot: (SlotCriteria & { label: string }) | null;
+  /** True until an exercise has been chosen for the slot; no sets until then. */
+  slot_pending: boolean;
+  /** What was picked for this same baseline slot in the most recent finished workout. */
+  slot_last: { name: string; catalog_id: string | null; tracking_date: string } | null;
 }
 
 export interface WorkoutSession {
@@ -502,6 +511,8 @@ export interface WorkoutTemplateItem {
   target_rpe: number | null;
   notes: string | null;
   group_key: string | null; // items sharing a key are one slot; lowest position = primary
+  /** Set on a muscle slot's primary row (its name is the slot label). Null = exercise slot. */
+  slot: SlotCriteria | null;
 }
 
 export interface WorkoutTemplate {

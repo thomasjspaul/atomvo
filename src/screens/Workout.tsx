@@ -15,6 +15,19 @@ import { WorkoutSessionView } from "../components/workout/WorkoutSessionView";
 import { EditSessionView } from "../components/workout/EditSessionView";
 import { relativeDay } from "../lib/format";
 import { todayISO } from "../lib/day";
+import { groupTemplateItems } from "../lib/workout";
+import type { WorkoutTemplateItem } from "../types";
+
+/** "4 exercises · 2 muscle slots" — alternatives don't count as extra exercises. */
+function slotCountLabel(items: WorkoutTemplateItem[]): string {
+  const slots = groupTemplateItems(items);
+  const muscle = slots.filter((x) => x.primary.slot).length;
+  const fixed = slots.length - muscle;
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  return [fixed && plural(fixed, "exercise"), muscle && plural(muscle, "muscle slot")]
+    .filter(Boolean)
+    .join(" · ") || "Empty";
+}
 
 export function Workout() {
   const active = useActiveWorkout();
@@ -89,7 +102,7 @@ function StartView({ imperial }: { imperial: boolean }) {
                 <div className="min-w-0">
                   <div className="text-sm font-medium">{t.name}</div>
                   <div className="text-[11px] text-[var(--text-dim)]">
-                    {t.items.length} exercise{t.items.length === 1 ? "" : "s"}
+                    {slotCountLabel(t.items)}
                   </div>
                 </div>
                 <Button

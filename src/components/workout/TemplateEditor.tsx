@@ -1,22 +1,30 @@
 import { useState } from "react";
 import { Button, Field, Sheet, Spinner, TextInput } from "../ui";
 import { ExercisePickerField } from "./ExercisePickerField";
+import { SlotCriteriaEditor } from "./SlotCriteriaEditor";
+import { defaultSlotLabel, type SlotCriteria } from "../../../shared/muscles";
 import { useReplaceTemplateItems, useUpsertTemplate } from "../../lib/queries";
 import { groupTemplateItems } from "../../lib/workout";
 import type { WorkoutTemplate } from "../../types";
 
 type Pick = { key: string; name: string; catalog_id: string | null };
 type Slot = Pick & {
+  /** null = a specific exercise; set = a muscle slot (name is its label). */
+  crit: SlotCriteria | null;
+  group_key: string | null;
   target_sets: string;
   target_reps: string;
   target_rpe: string;
   alts: Pick[];
 };
 
+const hasCrit = (c: SlotCriteria) => c.targets.length > 0 || c.movements.length > 0;
 const rid = () => Math.random().toString(36).slice(2);
 const blankPick = (): Pick => ({ key: rid(), name: "", catalog_id: null });
-const blankSlot = (): Slot => ({
+const blankSlot = (crit: SlotCriteria | null = null): Slot => ({
   ...blankPick(),
+  crit,
+  group_key: null,
   target_sets: "",
   target_reps: "",
   target_rpe: "",
@@ -40,6 +48,8 @@ export function TemplateEditor({
           key: primary.id,
           name: primary.name,
           catalog_id: primary.catalog_id,
+          crit: primary.slot,
+          group_key: primary.group_key,
           target_sets: primary.target_sets == null ? "" : String(primary.target_sets),
           target_reps: primary.target_reps ?? "",
           target_rpe: primary.target_rpe == null ? "" : String(primary.target_rpe),
@@ -53,6 +63,7 @@ export function TemplateEditor({
   );
 
   const busy = upsert.isPending || replaceItems.isPending;
+  const incompleteSlot = slots.some((s) => s.crit && !hasCrit(s.crit));
 
   const setSlot = (key: string, patch: Partial<Slot>) =>
     setSlots((ss) => ss.map((s) => (s.key === key ? { ...s, ...patch } : s)));
@@ -84,10 +95,12 @@ export function TemplateEditor({
     await replaceItems.mutateAsync({
       id: saved.id,
       items: slots
-        .filter((s) => s.name.trim())
+        .filter((s) => (s.crit ? hasCrit(s.crit) : s.name.trim()))
         .map((s, position) => ({
-          name: s.name.trim(),
-          catalog_id: s.catalog_id,
+          name: s.crit ? s.name.trim() || defaultSlotLabel(s.crit) : s.name.trim(),
+          catalog_id: s.crit ? null : s.catalog_id,
+          slot: s.crit,
+          group_key: s.group_key,
           target_sets: s.target_sets ? Number(s.target_sets) : null,
           target_reps: s.target_reps.trim() || null,
           target_rpe: s.target_rpe ? Number(s.target_rpe) : null,
@@ -123,10 +136,30 @@ export function TemplateEditor({
           <div className="text-xs font-medium text-[var(--text-dim)]">Exercises</div>
           {slots.map((s, i) => (
             <div key={s.key} className="rounded-lg border border-[var(--border)] p-2">
-              <ExercisePickerField
-                value={{ name: s.name, catalog_id: s.catalog_id }}
-                onChange={(v) => setSlot(s.key, v)}
-              />
+              {s.crit ? (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="flex-none rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px] font-medium uppercase text-[var(--text-dim)]">
+                      Muscle slot
+                    </span>
+                    <input
+                      value={s.name}
+                      placeholder={defaultSlotLabel(s.crit)}
+                      onChange={(e) => setSlot(s.key, { name: e.target.value })}
+                      className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-2 text-sm outline-none focus:border-[var(--pro)]"
+                    />
+                  </div>
+                  <SlotCriteriaEditor
+                    value={s.crit}
+                    onChange={(crit) => setSlot(s.key, { crit })}
+                  />
+                </div>
+              ) : (
+                <ExercisePickerField
+                  value={{ name: s.name, catalog_id: s.catalog_id }}
+                  onChange={(v) => setSlot(s.key, v)}
+                />
+              )}
               <div className="mt-1.5 flex items-center gap-1.5">
                 <input
                   inputMode="numeric"
@@ -177,7 +210,7 @@ export function TemplateEditor({
                       )
                     }
                     className="px-1 text-[var(--warn)]"
-                    aria-label="Remove exercise"
+                    aria-label="Remove slot"
                   >
                     ✕
                   </button>
@@ -186,10 +219,12 @@ export function TemplateEditor({
 
               {s.alts.map((a) => (
                 <div key={a.key} className="mt-1.5 flex items-center gap-1.5 pl-4">
-                  <span className="text-[11px] text-[var(--text-dim)]">or</span>
+                  <span className="text-[11px] text-[var(--text-dim)]">
+                    {s.crit ? "try" : "or"}
+                  </span>
                   <div className="flex-1">
                     <ExercisePickerField
-                      placeholder="Alternative"
+                      placeholder={s.crit ? "Suggested exercise" : "Alternative"}
                       value={{ name: a.name, catalog_id: a.catalog_id }}
                       onChange={(v) => setAlt(s.key, a.key, v)}
                     />
@@ -209,20 +244,34 @@ export function TemplateEditor({
                 onClick={() => setSlot(s.key, { alts: [...s.alts, blankPick()] })}
                 className="mt-1.5 pl-4 text-[11px] text-[var(--text-dim)] underline"
               >
-                ＋ alternative
+                {s.crit ? "＋ suggested exercise (shown first)" : "＋ alternative"}
               </button>
             </div>
           ))}
-          <button
-            onClick={() => setSlots((ss) => [...ss, blankSlot()])}
-            className="w-full rounded-lg border border-dashed border-[var(--border)] py-1.5 text-xs text-[var(--text-dim)]"
-          >
-            ＋ Add exercise
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setSlots((ss) => [...ss, blankSlot()])}
+              className="flex-1 rounded-lg border border-dashed border-[var(--border)] py-1.5 text-xs text-[var(--text-dim)]"
+            >
+              ＋ Add exercise
+            </button>
+            <button
+              onClick={() =>
+                setSlots((ss) => [...ss, blankSlot({ targets: [], movements: [] })])
+              }
+              className="flex-1 rounded-lg border border-dashed border-[var(--border)] py-1.5 text-xs text-[var(--text-dim)]"
+            >
+              ＋ Add muscle slot
+            </button>
+          </div>
+          <p className="text-[11px] text-[var(--text-dim)]">
+            A muscle slot lets you pick the exercise during the workout, from everything that
+            trains those muscles.
+          </p>
         </div>
 
         <div className="flex gap-2">
-          <Button className="flex-1" disabled={!name.trim() || busy} onClick={save}>
+          <Button className="flex-1" disabled={!name.trim() || busy || incompleteSlot} onClick={save}>
             {busy ? <Spinner /> : "Save"}
           </Button>
           <Button variant="subtle" onClick={onClose}>

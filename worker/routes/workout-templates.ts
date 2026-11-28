@@ -8,13 +8,17 @@ import {
   resolveExercise,
   templateWithItems,
 } from "../gym";
+import { cleanCriteria, defaultSlotLabel } from "../../shared/muscles";
 
 export const workoutTemplates = new Hono<AppContext>();
 
 /**
  * Replace a template's items from a raw `items` array. Each entry is one slot
- * `{ name, catalog_id?, target_*, notes?, alternatives?: [{name, catalog_id?}] }`;
- * a slot's rows share a generated group_key (primary first).
+ * `{ name, catalog_id?, target_*, notes?, alternatives?: [{name, catalog_id?}],
+ *    slot?: {targets, movements}, group_key? }`;
+ * a slot's rows share a group_key (primary first). An existing group_key is kept
+ * so "what you picked last time" survives edits. With `slot`, the entry is a
+ * muscle slot: `name` is its label and `alternatives` are suggested exercises.
  */
 async function writeItems(
   env: AppContext["Bindings"],
@@ -24,10 +28,18 @@ async function writeItems(
   const slots = (Array.isArray(raw) ? raw : [])
     .slice(0, 40)
     .map((x) => (x ?? {}) as Record<string, unknown>)
-    .filter((it) => String(it.name ?? "").trim() || it.catalog_id);
+    .map((it) => {
+      const crit = it.slot ? cleanCriteria(it.slot) : null;
+      return {
+        it,
+        crit: crit && (crit.targets.length || crit.movements.length) ? crit : null,
+      };
+    })
+    .filter(({ it, crit }) => crit || String(it.name ?? "").trim() || it.catalog_id);
   if (!slots.length) return;
 
   const stmts: D1PreparedStatement[] = [];
+  const usedKeys = new Set<string>();
   let pos = 0;
 
   const rowStmt = (
@@ -39,11 +51,12 @@ async function writeItems(
       target_rpe: number | null;
       notes: string | null;
     },
+    slotJson: string | null = null,
   ) =>
     env.DB.prepare(
       `INSERT INTO workout_template_items
-         (id, template_id, catalog_id, name, norm_name, position, target_sets, target_reps, target_rpe, notes, group_key)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+         (id, template_id, catalog_id, name, norm_name, position, target_sets, target_reps, target_rpe, notes, group_key, slot_json)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
     ).bind(
       genId(),
       templateId,
@@ -56,24 +69,38 @@ async function writeItems(
       t.target_rpe,
       t.notes,
       groupKey,
+      slotJson,
     );
 
-  for (const slot of slots) {
-    const groupKey = genId();
-    const primary = await resolveExercise(
-      env,
-      String(slot.name ?? ""),
-      slot.catalog_id ? String(slot.catalog_id) : null,
-    );
-    stmts.push(
-      rowStmt(groupKey, primary, {
-        target_sets: optNum(slot.target_sets),
-        target_reps: slot.target_reps ? String(slot.target_reps) : null,
-        target_rpe: optNum(slot.target_rpe),
-        notes: slot.notes ? String(slot.notes) : null,
-      }),
-    );
-    const alts = Array.isArray(slot.alternatives) ? slot.alternatives.slice(0, 8) : [];
+  for (const { it: slot, crit } of slots) {
+    const wanted = typeof slot.group_key === "string" ? slot.group_key.slice(0, 64) : "";
+    const groupKey = wanted && !usedKeys.has(wanted) ? wanted : genId();
+    usedKeys.add(groupKey);
+    const targets = {
+      target_sets: optNum(slot.target_sets),
+      target_reps: slot.target_reps ? String(slot.target_reps) : null,
+      target_rpe: optNum(slot.target_rpe),
+      notes: slot.notes ? String(slot.notes) : null,
+    };
+    if (crit) {
+      const label = String(slot.name ?? "").trim().slice(0, 120) || defaultSlotLabel(crit);
+      stmts.push(
+        rowStmt(
+          groupKey,
+          { catalog_id: null, name: label, norm_name: "" },
+          targets,
+          JSON.stringify(crit),
+        ),
+      );
+    } else {
+      const primary = await resolveExercise(
+        env,
+        String(slot.name ?? ""),
+        slot.catalog_id ? String(slot.catalog_id) : null,
+      );
+      stmts.push(rowStmt(groupKey, primary, targets));
+    }
+    const alts = Array.isArray(slot.alternatives) ? slot.alternatives.slice(0, 12) : [];
     for (const a of alts) {
       const ao = (a ?? {}) as Record<string, unknown>;
       if (!String(ao.name ?? "").trim() && !ao.catalog_id) continue;

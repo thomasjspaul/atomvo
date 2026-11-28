@@ -3,6 +3,9 @@ import type { WorkoutExercise } from "../../types";
 import { SetEditor } from "./SetEditor";
 import { LastTimePanel } from "./LastTimePanel";
 import { AlternativesSheet } from "./AlternativesSheet";
+import { SlotExerciseSheet } from "./SlotExerciseSheet";
+import { relativeDay } from "../../lib/format";
+import { todayISO } from "../../lib/day";
 import { howToUrl } from "../../lib/workout";
 import {
   useAddSet,
@@ -18,7 +21,9 @@ export function ExerciseCard({
   canMoveDown,
   onMoveUp,
   onMoveDown,
+  addedNames = [],
 }: {
+  addedNames?: string[];
   sessionId: string;
   exercise: WorkoutExercise;
   imperial: boolean;
@@ -32,6 +37,10 @@ export function ExerciseCard({
   const patchExercise = usePatchSessionExercise();
   const [menuOpen, setMenuOpen] = useState(false);
   const [altOpen, setAltOpen] = useState(false);
+  const [slotOpen, setSlotOpen] = useState(false);
+  const pending = exercise.slot_pending;
+  const choose = (p: { name: string; catalog_id: string | null }) =>
+    patchExercise.mutate({ sessionId, exId: exercise.id, name: p.name, catalog_id: p.catalog_id });
 
   const prevSet =
     [...exercise.sets].reverse().find((s) => !s.is_warmup) ?? exercise.sets.at(-1) ?? null;
@@ -60,7 +69,17 @@ export function ExerciseCard({
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
+          {exercise.slot && !pending && (
+            <div className="text-[10px] uppercase text-[var(--text-dim)]">
+              {exercise.slot.label}
+            </div>
+          )}
           <div className="text-sm font-semibold">{exercise.name}</div>
+          {pending && (
+            <div className="text-[10px] uppercase text-[var(--text-dim)]">
+              Muscle slot · choose an exercise
+            </div>
+          )}
           <div className="mt-0.5 flex flex-wrap gap-1.5 text-[10px] text-[var(--text-dim)]">
             {exercise.primary_muscle && (
               <span className="rounded-full bg-[var(--surface-2)] px-1.5 py-px font-medium text-[var(--text)]">
@@ -96,23 +115,26 @@ export function ExerciseCard({
             <>
               <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
               <div className="absolute right-0 z-20 mt-1 w-40 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)] py-1 text-sm shadow-lg">
-                <a
-                  href={howToUrl(exercise.howto_query || exercise.name)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block px-3 py-1.5"
-                  onClick={() => setMenuOpen(false)}
-                >
-                  How to →
-                </a>
+                {!pending && (
+                  <a
+                    href={howToUrl(exercise.howto_query || exercise.name)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block px-3 py-1.5"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    How to →
+                  </a>
+                )}
                 <button
                   className="block w-full px-3 py-1.5 text-left"
                   onClick={() => {
                     setMenuOpen(false);
-                    setAltOpen(true);
+                    if (exercise.slot) setSlotOpen(true);
+                    else setAltOpen(true);
                   }}
                 >
-                  Swap exercise
+                  {pending ? "Choose exercise" : "Swap exercise"}
                 </button>
                 <button
                   className="block w-full px-3 py-1.5 text-left disabled:opacity-40"
@@ -149,23 +171,57 @@ export function ExerciseCard({
         </div>
       </div>
 
-      <div className="mt-2">
-        <LastTimePanel last={exercise.last} imperial={imperial} onCopy={copyLast} />
-      </div>
+      {pending ? (
+        <div className="mt-2 space-y-1.5">
+          {exercise.slot_last && (
+            <button
+              onClick={() => choose(exercise.slot_last!)}
+              disabled={patchExercise.isPending}
+              className="flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-left text-sm"
+            >
+              <span className="min-w-0 truncate">Same as last time: {exercise.slot_last.name}</span>
+              <span className="flex-none text-[11px] text-[var(--text-dim)]">
+                {relativeDay(exercise.slot_last.tracking_date, todayISO())}
+              </span>
+            </button>
+          )}
+          <button
+            onClick={() => setSlotOpen(true)}
+            className="w-full rounded-lg border border-[var(--pro)] py-2 text-sm font-medium"
+          >
+            Choose exercise
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="mt-2">
+            <LastTimePanel last={exercise.last} imperial={imperial} onCopy={copyLast} />
+          </div>
 
-      <div className="mt-2 space-y-1.5">
-        {exercise.sets.map((s) => (
-          <SetEditor key={s.id} sessionId={sessionId} set={s} imperial={imperial} />
-        ))}
-      </div>
+          <div className="mt-2 space-y-1.5">
+            {exercise.sets.map((s) => (
+              <SetEditor key={s.id} sessionId={sessionId} set={s} imperial={imperial} />
+            ))}
+          </div>
 
-      <button
-        onClick={addBlankSet}
-        disabled={addSet.isPending}
-        className="mt-2 w-full rounded-lg border border-dashed border-[var(--border)] py-1.5 text-xs text-[var(--text-dim)]"
-      >
-        ＋ Add set
-      </button>
+          <button
+            onClick={addBlankSet}
+            disabled={addSet.isPending}
+            className="mt-2 w-full rounded-lg border border-dashed border-[var(--border)] py-1.5 text-xs text-[var(--text-dim)]"
+          >
+            ＋ Add set
+          </button>
+        </>
+      )}
+
+      {slotOpen && exercise.slot && (
+        <SlotExerciseSheet
+          exercise={exercise}
+          addedNames={addedNames}
+          onClose={() => setSlotOpen(false)}
+          onPick={choose}
+        />
+      )}
 
       {altOpen && (
         <AlternativesSheet
