@@ -12,6 +12,7 @@ import {
   type SlotCriteria,
 } from "../../../shared/muscles";
 import { movementsFor, useTaggedCatalog } from "../../lib/slots";
+import { STARTER_BASELINES, type StarterBaseline } from "../../lib/starterBaselines";
 import { useReplaceTemplateItems, useUpsertTemplate } from "../../lib/queries";
 import { groupTemplateItems } from "../../lib/workout";
 import type { WorkoutTemplate } from "../../types";
@@ -157,6 +158,15 @@ export function TemplateEditor({
 
   const title = template ? "Edit baseline" : "New baseline";
 
+  const applyStarter = (st: StarterBaseline) => {
+    setName(st.name);
+    setDescription(st.description);
+    setSlots(
+      st.slots.map(({ label, ...crit }) => ({ ...blankSlot(crit), name: label })),
+    );
+    setMode("muscle");
+  };
+
   if (!mode) {
     const choice = (m: Mode, heading: string, body: string) => (
       <button
@@ -184,6 +194,25 @@ export function TemplateEditor({
             "Specific exercises",
             "A fixed list of exercises with sets, reps and RPE targets.",
           )}
+
+          <p className="pt-2 text-[11px] text-[var(--text-dim)]">
+            Or start from a starter: a 4-day upper/lower split that trains every major muscle
+            twice a week. It fills in the editor so you can change anything before saving.
+          </p>
+          {STARTER_BASELINES.map((st) => (
+            <button
+              key={st.name}
+              onClick={() => applyStarter(st)}
+              className="w-full rounded-xl border border-dashed border-[var(--border)] p-3 text-left active:brightness-95"
+            >
+              <div className="text-sm font-medium">{st.name}</div>
+              <div className="mt-0.5 text-[11px] text-[var(--text-dim)]">
+                {st.slots.filter((x) => !x.optional).length} key ·{" "}
+                {st.slots.filter((x) => x.optional).length} optional ·{" "}
+                {st.slots.map((x) => x.label.split(" – ")[0]).join(", ")}
+              </div>
+            </button>
+          ))}
         </div>
       </Sheet>
     );
