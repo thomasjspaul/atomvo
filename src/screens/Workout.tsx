@@ -21,12 +21,20 @@ import type { WorkoutTemplateItem } from "../types";
 /** "4 exercises · 2 muscle slots" — alternatives don't count as extra exercises. */
 function slotCountLabel(items: WorkoutTemplateItem[]): string {
   const slots = groupTemplateItems(items);
-  const muscle = slots.filter((x) => x.primary.slot).length;
-  const fixed = slots.length - muscle;
+  const muscle = slots.filter((x) => x.primary.slot);
+  const optional = muscle.filter((x) => x.primary.slot?.optional).length;
+  const key = muscle.length - optional;
+  const fixed = slots.length - muscle.length;
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  return [fixed && plural(fixed, "exercise"), muscle && plural(muscle, "muscle slot")]
-    .filter(Boolean)
-    .join(" · ") || "Empty";
+  return (
+    [
+      fixed && plural(fixed, "exercise"),
+      key && `${key} key muscle group${key === 1 ? "" : "s"}`,
+      optional && `${optional} optional`,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "Empty"
+  );
 }
 
 export function Workout() {

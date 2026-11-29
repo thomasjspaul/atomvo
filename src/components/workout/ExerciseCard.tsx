@@ -72,12 +72,15 @@ export function ExerciseCard({
           {exercise.slot && !pending && (
             <div className="text-[10px] uppercase text-[var(--text-dim)]">
               {exercise.slot.label}
+              {exercise.slot.optional && " · optional"}
             </div>
           )}
           <div className="text-sm font-semibold">{exercise.name}</div>
           {pending && (
             <div className="text-[10px] uppercase text-[var(--text-dim)]">
-              Muscle slot · choose an exercise
+              {exercise.slot?.optional
+                ? "Optional · if you have time"
+                : "Key · choose an exercise"}
             </div>
           )}
           <div className="mt-0.5 flex flex-wrap gap-1.5 text-[10px] text-[var(--text-dim)]">

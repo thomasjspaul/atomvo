@@ -156,7 +156,7 @@ export function Memory() {
                   <li key={primary.id}>
                     {primary.slot && (
                       <span className="mr-1 rounded bg-[var(--surface-2)] px-1 text-[9px] font-medium uppercase">
-                        muscles
+                        {primary.slot.optional ? "optional" : "key"}
                       </span>
                     )}
                     {primary.name}

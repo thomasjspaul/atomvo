@@ -105,7 +105,28 @@ export const movementLabel = (id: string) => MOVEMENT_BY_ID.get(id)?.label ?? id
 export interface SlotCriteria {
   targets: string[];
   movements: string[];
+  /** "If you have time" slot; absent/false = a key slot. */
+  optional?: boolean;
 }
+
+/**
+ * Key by default: the big muscles trained by compound lifts, which keep a
+ * routine strong when time is short. Everything else defaults to optional
+ * (smaller muscles and accessories, worth adding when there's time).
+ */
+const KEY_TARGETS = new Set([
+  "upper_chest",
+  "mid_chest",
+  "lower_chest",
+  "lats",
+  "upper_back",
+  "front_delts",
+  "side_delts",
+  "quads",
+  "hamstrings",
+  "glutes",
+]);
+export const isKeyTarget = (id: string) => KEY_TARGETS.has(id);
 
 export interface ExerciseTags {
   targets: string[];
@@ -119,10 +140,12 @@ export function cleanCriteria(raw: unknown): SlotCriteria {
     const set = new Set(Array.isArray(v) ? v.map(String).filter((x) => known.has(x)) : []);
     return order.map((x) => x.id).filter((id) => set.has(id));
   };
-  return {
+  const out: SlotCriteria = {
     targets: pick(o.targets, TARGET_BY_ID, MUSCLE_TARGETS),
     movements: pick(o.movements, MOVEMENT_BY_ID, MOVEMENTS),
   };
+  if (o.optional === true) out.optional = true;
+  return out;
 }
 
 const has = (n: string, ...words: string[]) => words.some((w) => n.includes(w));
