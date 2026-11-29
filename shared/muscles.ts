@@ -11,7 +11,7 @@ export interface MuscleTarget {
   /** Coarse group (MUSCLE_GROUPS) used as the fallback for untagged exercises. */
   group: string;
   /** Section heading in pickers. */
-  area: "Chest" | "Back" | "Shoulders" | "Arms" | "Legs" | "Calves" | "Core" | "Cardio";
+  area: "Chest" | "Back" | "Shoulders" | "Arms" | "Legs" | "Calves" | "Core" | "Neck" | "Cardio";
 }
 
 export const MUSCLE_TARGETS: MuscleTarget[] = [
@@ -26,6 +26,7 @@ export const MUSCLE_TARGETS: MuscleTarget[] = [
   { id: "side_delts", label: "Side delts", group: "shoulders", area: "Shoulders" },
   { id: "rear_delts", label: "Rear delts", group: "shoulders", area: "Shoulders" },
   { id: "rotator_cuff", label: "Rotator cuff", group: "shoulders", area: "Shoulders" },
+  { id: "serratus", label: "Serratus anterior", group: "shoulders", area: "Shoulders" },
   { id: "biceps", label: "Biceps", group: "biceps", area: "Arms" },
   { id: "brachialis", label: "Brachialis (hammer)", group: "biceps", area: "Arms" },
   { id: "triceps_long", label: "Triceps long head", group: "triceps", area: "Arms" },
@@ -42,6 +43,9 @@ export const MUSCLE_TARGETS: MuscleTarget[] = [
   { id: "abs", label: "Abs (flexion)", group: "core", area: "Core" },
   { id: "obliques", label: "Obliques (rotation & side bend)", group: "core", area: "Core" },
   { id: "core_stability", label: "Core stability (plank, anti-rotation)", group: "core", area: "Core" },
+  { id: "hip_flexors", label: "Hip flexors (psoas, iliacus)", group: "core", area: "Core" },
+  // No coarse group: untagged exercises never fall back into a neck slot.
+  { id: "neck", label: "Neck", group: "neck", area: "Neck" },
   { id: "cardio", label: "Cardio & conditioning", group: "cardio", area: "Cardio" },
 ];
 
@@ -65,6 +69,7 @@ export const MOVEMENTS: Movement[] = [
   { id: "upright_row", label: "Upright row" },
   { id: "shrug", label: "Shrug" },
   { id: "shoulder_rotation", label: "External & internal rotation" },
+  { id: "scap_protraction", label: "Scapular protraction (push-up plus, serratus punch)" },
   { id: "curl", label: "Biceps curl" },
   { id: "hammer_curl", label: "Hammer & reverse curl" },
   { id: "overhead_extension", label: "Overhead triceps extension" },
@@ -79,9 +84,12 @@ export const MOVEMENTS: Movement[] = [
   { id: "hip_adduction", label: "Hip adduction" },
   { id: "glute_kickback", label: "Glute kickback" },
   { id: "calf_raise", label: "Calf raise" },
-  { id: "core_flexion", label: "Crunch, leg raise & rollout" },
+  { id: "core_flexion", label: "Crunch, sit-up & rollout" },
+  { id: "hip_flexion", label: "Leg raise & hip flexion" },
   { id: "core_rotation", label: "Rotation & side bend" },
-  { id: "core_hold", label: "Plank, anti-rotation & carry" },
+  { id: "core_hold", label: "Plank & anti-rotation" },
+  { id: "loaded_carry", label: "Loaded carry" },
+  { id: "neck", label: "Neck flexion & extension" },
   { id: "grip", label: "Wrist & grip" },
   { id: "power", label: "Power, Olympic & jumps" },
   { id: "cardio", label: "Cardio" },
@@ -152,7 +160,25 @@ export function tagExercise(name: string, primaryMuscle: string | null): Exercis
   if (has(n, "wrist", "grip trainer", "plate pinch", "dead hang", "towel")) {
     return t("grip", "forearms");
   }
-  if (has(n, "carry", "farmer", "suitcase")) return t("core_hold", "forearms", "core_stability", "traps");
+  if (has(n, "carry", "farmer", "suitcase", "waiter", "yoke walk")) {
+    return has(n, "overhead", "waiter")
+      ? t("loaded_carry", "core_stability", "front_delts", "traps")
+      : has(n, "suitcase", "single arm")
+        ? t("loaded_carry", "obliques", "forearms", "core_stability")
+        : has(n, "front rack", "goblet")
+          ? t("loaded_carry", "core_stability", "upper_back")
+          : t("loaded_carry", "forearms", "traps", "core_stability");
+  }
+
+  // ---- neck (before any "press" rule; "behind the neck press" is a shoulder press)
+  if ((has(n, "neck") && !has(n, "behind the neck")) || has(n, "chin tuck")) {
+    return t("neck", "neck");
+  }
+
+  // ---- serratus / scapular protraction
+  if (has(n, "push up plus", "scap push up", "scapular push up", "serratus", "scap punch")) {
+    return t("scap_protraction", "serratus");
+  }
 
   // ---- hamstrings / hinge / glutes
   if (has(n, "leg curl", "hamstring curl", "nordic", "glute ham")) {
@@ -196,7 +222,14 @@ export function tagExercise(name: string, primaryMuscle: string | null): Exercis
   }
 
   // ---- core
-  if (has(n, "pallof", "plank", "dead bug", "bird dog", "hollow", "l sit", "stir the pot", "renegade")) {
+  if (has(n, "hanging leg raise", "hanging knee raise", "lying leg raise", "toes to bar", "captain", "l sit", "flutter", "pike lift", "stability ball pike", "hip flexor", "psoas", "knee drive", "mountain climber", "v up")) {
+    return has(n, "l sit")
+      ? t("hip_flexion", "hip_flexors", "core_stability", "abs")
+      : t("hip_flexion", "hip_flexors", "abs");
+  }
+  if (has(n, "bear crawl")) return t("core_hold", "core_stability", "serratus");
+  if (has(n, "pilates")) return t("core_hold", "core_stability");
+  if (has(n, "pallof", "plank", "dead bug", "bird dog", "hollow", "stir the pot", "renegade")) {
     return has(n, "renegade") ? t("horizontal_pull", "upper_back", "lats", "core_stability") : t("core_hold", "core_stability");
   }
   if (has(n, "twist", "woodchop", "side bend", "windmill", "rotation") && pm === "core") {
@@ -204,13 +237,15 @@ export function tagExercise(name: string, primaryMuscle: string | null): Exercis
   }
   if (has(n, "landmine rotation")) return t("core_rotation", "obliques");
   if (has(n, "bicycle crunch", "heel tap")) return t("core_flexion", "abs", "obliques");
-  if (has(n, "crunch", "sit up", "leg raise", "knee raise", "toes to bar", "v up", "rollout", "ab wheel", "flutter", "pike", "mountain climber", "slam")) {
+  if (has(n, "crunch", "sit up", "leg raise", "knee raise", "rollout", "ab wheel", "pike", "slam", "dragon flag")) {
     if (has(n, "push up")) return t("vertical_press", "front_delts", "triceps_lateral");
     return t("core_flexion", "abs");
   }
 
   // ---- rotator cuff & shoulders
-  if (has(n, "external rotation", "internal rotation")) return t("shoulder_rotation", "rotator_cuff");
+  if (has(n, "external rotation", "internal rotation", "cuban press")) {
+    return t("shoulder_rotation", "rotator_cuff", "rear_delts");
+  }
   if (has(n, "face pull", "pull apart")) return t("rear_delt", "rear_delts", "upper_back");
   if (has(n, "rear delt", "reverse fly", "reverse pec deck", "reverse pec")) {
     return has(n, "row") ? t("horizontal_pull", "rear_delts", "upper_back") : t("rear_delt", "rear_delts", "upper_back");
@@ -223,7 +258,7 @@ export function tagExercise(name: string, primaryMuscle: string | null): Exercis
 
   // ---- triceps
   if (has(n, "overhead") && has(n, "extension", "triceps", "tricep")) return t("overhead_extension", "triceps_long");
-  if (has(n, "skull crusher", "pushdown", "push down", "kickback", "triceps extension", "tricep extension")) {
+  if (has(n, "skull crusher", "jm press", "tate press", "pushdown", "push down", "kickback", "triceps extension", "tricep extension")) {
     return t("triceps_extension", "triceps_lateral", "triceps_long");
   }
   if (has(n, "close grip bench", "close grip push up")) return t("horizontal_press", "triceps_lateral", "mid_chest");
@@ -231,15 +266,15 @@ export function tagExercise(name: string, primaryMuscle: string | null): Exercis
   if (word(n, "dip") || word(n, "dips")) return t("decline_press", "lower_chest", "triceps_lateral", "front_delts");
 
   // ---- biceps
-  if (has(n, "hammer curl", "reverse curl")) return t("hammer_curl", "brachialis", "forearms");
+  if (has(n, "hammer curl", "reverse curl", "zottman")) return t("hammer_curl", "brachialis", "forearms");
   if (has(n, "chin up hold")) return t("vertical_pull", "biceps", "lats");
   if (has(n, "curl")) return t("curl", "biceps");
 
   // ---- back pulls
   if (has(n, "straight arm", "pullover")) {
-    return has(n, "pullover") ? t("straight_arm", "lats", "mid_chest") : t("straight_arm", "lats");
+    return has(n, "pullover") ? t("straight_arm", "lats", "mid_chest", "serratus") : t("straight_arm", "lats");
   }
-  if (has(n, "pulldown", "pull up", "pullup", "chin up", "chinup", "pull down")) {
+  if (has(n, "pulldown", "pull up", "pullup", "chin up", "chinup", "rack chin", "pull down")) {
     return t("vertical_pull", "lats", "biceps");
   }
   if (has(n, "row")) {
@@ -261,7 +296,7 @@ export function tagExercise(name: string, primaryMuscle: string | null): Exercis
   if (has(n, "overhead press", "shoulder press", "military", "arnold", "push press", "z press", "behind the neck", "handstand", "pike push up", "clean and press", "overhead band press")) {
     return t("vertical_press", "front_delts", "side_delts", "triceps_lateral");
   }
-  if (has(n, "landmine press")) return t("incline_press", "upper_chest", "front_delts");
+  if (has(n, "landmine press")) return t("incline_press", "upper_chest", "front_delts", "serratus");
   if (has(n, "landmine shoulder press")) return t("vertical_press", "front_delts");
   if (has(n, "incline") && has(n, "press", "push up")) {
     // An incline push-up is the easier, lower-chest-biased variation.

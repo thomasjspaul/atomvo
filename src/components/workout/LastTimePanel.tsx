@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { LastExercisePerformance } from "../../types";
 import { displayKg, groupedSummary, setSummary, weightUnit } from "../../lib/workout";
-import { relativeDay } from "../../lib/format";
+import { calendarDate } from "../../lib/format";
 import { todayISO } from "../../lib/day";
 
 export function LastTimePanel({
@@ -32,7 +32,7 @@ export function LastTimePanel({
       >
         <span className="min-w-0 truncate">
           <span className="font-medium text-[var(--text)]">
-            {relativeDay(last.tracking_date, todayISO())}
+            {calendarDate(last.tracking_date, todayISO())}
           </span>{" "}
           · {groupedSummary(last.sets, imperial)}
           {last.est_1rm != null &&

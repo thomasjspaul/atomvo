@@ -4,7 +4,7 @@ import { SetEditor } from "./SetEditor";
 import { LastTimePanel } from "./LastTimePanel";
 import { AlternativesSheet } from "./AlternativesSheet";
 import { SlotExerciseSheet } from "./SlotExerciseSheet";
-import { relativeDay } from "../../lib/format";
+import { calendarDate } from "../../lib/format";
 import { todayISO } from "../../lib/day";
 import { howToUrl } from "../../lib/workout";
 import {
@@ -181,7 +181,7 @@ export function ExerciseCard({
             >
               <span className="min-w-0 truncate">Same as last time: {exercise.slot_last.name}</span>
               <span className="flex-none text-[11px] text-[var(--text-dim)]">
-                {relativeDay(exercise.slot_last.tracking_date, todayISO())}
+                {calendarDate(exercise.slot_last.tracking_date, todayISO())}
               </span>
             </button>
           )}

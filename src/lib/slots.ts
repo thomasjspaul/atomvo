@@ -10,7 +10,15 @@ export function useTaggedCatalog(): { exercises: TaggedExercise[]; isLoading: bo
   const catalog = useExerciseCatalog();
   const exercises = useMemo(
     () =>
-      (catalog.data?.exercises ?? []).map((e) => ({ ...e, tags: tagExercise(e.name, e.muscle) })),
+      (catalog.data?.exercises ?? []).map((e) => {
+        // Name rules first (reviewed, consistent); AI tags fill the gaps.
+        const rules = tagExercise(e.name, e.muscle);
+        const tags =
+          !rules.movement && e.ai_tags && (e.ai_tags.movement || e.ai_tags.targets.length)
+            ? e.ai_tags
+            : rules;
+        return { ...e, tags };
+      }),
     [catalog.data],
   );
   return { exercises, isLoading: catalog.isLoading };

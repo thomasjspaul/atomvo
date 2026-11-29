@@ -19,7 +19,7 @@ import {
   useWorkoutSession,
 } from "../../lib/queries";
 import { displayKgNum, weightUnit } from "../../lib/workout";
-import { relativeDay } from "../../lib/format";
+import { calendarDate } from "../../lib/format";
 import { todayISO } from "../../lib/day";
 import type { ExerciseProgressRow } from "../../types";
 
@@ -102,7 +102,7 @@ export function GymProgressCard({ imperial }: { imperial: boolean }) {
                 className="flex w-full items-center justify-between rounded-lg bg-[var(--surface-2)] px-2.5 py-1.5 text-left text-xs"
               >
                 <span>
-                  {relativeDay(s.tracking_date, todayISO())}
+                  {calendarDate(s.tracking_date, todayISO())}
                   {s.title ? ` · ${s.title}` : ""}
                 </span>
                 <span className="text-[var(--text-dim)]">
@@ -158,7 +158,7 @@ function ExerciseRow({
           {row.top_weight_kg != null &&
             `${displayKgNum(row.top_weight_kg, imperial)}${u} · `}
           {row.sessions}×{" "}
-          {row.last_done ? relativeDay(row.last_done, todayISO()) : ""}
+          {row.last_done ? calendarDate(row.last_done, todayISO()) : ""}
         </span>
       </button>
       {open && <ProgressChart row={row} imperial={imperial} days={days} />}

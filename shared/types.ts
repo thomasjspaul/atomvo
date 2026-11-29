@@ -396,6 +396,8 @@ export interface ExerciseCatalogItem {
   equipment: string | null;
   seed: boolean;
   last_done: string | null; // tracking_date
+  /** AI sub-group/movement tags, used only where the name rules find nothing. */
+  ai_tags: { targets: string[]; movement: string | null } | null;
 }
 
 export interface ExerciseSuggestResponse {

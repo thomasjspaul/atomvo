@@ -28,6 +28,7 @@ import {
 import { addDays } from "./time";
 import { enrichExercise, workoutTitle } from "./ai";
 import { normalizeExerciseName, round1 } from "./util";
+import { tagExercise } from "../shared/muscles";
 
 export function jsonStringArray(raw: unknown): string[] {
   if (typeof raw !== "string" || !raw) return [];
@@ -660,6 +661,61 @@ export async function deleteSessionCascade(env: Env, sessionId: string): Promise
  * into the catalog (is_seed=0) so its muscles are recorded and every past and
  * future log of the same name threads onto it. Returns true when anything changed.
  */
+/** The name rules can't place this exercise into a sub-group, so AI tags are needed. */
+export const needsAiTags = (name: string, primaryMuscle: string | null) =>
+  !tagExercise(name, primaryMuscle).movement;
+
+/**
+ * Fill a catalog row's AI metadata: description and secondary muscles when
+ * missing, plus sub-group/movement tags when the name rules can't place it.
+ * Returns whether anything was written. Best-effort (no key → false).
+ */
+export async function enrichCatalogEntry(
+  env: Env,
+  catalogId: string,
+  model?: string,
+): Promise<boolean> {
+  const cat = await env.DB.prepare(
+    `SELECT canonical_name, primary_muscle, description, secondary_muscles_json, targets_json
+       FROM exercise_catalog WHERE id = ?`,
+  )
+    .bind(catalogId)
+    .first<{
+      canonical_name: string;
+      primary_muscle: string | null;
+      description: string | null;
+      secondary_muscles_json: string | null;
+      targets_json: string | null;
+    }>();
+  if (!cat) return false;
+  // AI-picked exercises arrive with a description but no secondary muscles yet.
+  const needsBasics = !cat.description || cat.secondary_muscles_json == null;
+  const needsTags =
+    cat.targets_json == null && needsAiTags(cat.canonical_name, cat.primary_muscle);
+  if (!needsBasics && !needsTags) return false;
+  const e = await enrichExercise(env, { name: cat.canonical_name, model });
+  if (!e) return false;
+  await env.DB.prepare(
+    `UPDATE exercise_catalog
+        SET description = COALESCE(description, ?),
+            secondary_muscles_json = COALESCE(secondary_muscles_json, ?),
+            primary_muscle = COALESCE(primary_muscle, ?),
+            targets_json = COALESCE(targets_json, ?),
+            movement = COALESCE(movement, ?)
+      WHERE id = ?`,
+  )
+    .bind(
+      e.description || null,
+      JSON.stringify(e.secondary_muscles),
+      e.primary_muscle,
+      JSON.stringify(e.targets),
+      e.movement,
+      catalogId,
+    )
+    .run();
+  return true;
+}
+
 export async function enrichSessionExercise(
   env: Env,
   exId: string,
@@ -672,42 +728,15 @@ export async function enrichSessionExercise(
     .first<{ name: string; norm_name: string; catalog_id: string | null }>();
   if (!ex) return false;
 
-  if (ex.catalog_id) {
-    const cat = await env.DB.prepare(
-      "SELECT canonical_name, description, secondary_muscles_json FROM exercise_catalog WHERE id = ?",
-    )
-      .bind(ex.catalog_id)
-      .first<{
-        canonical_name: string;
-        description: string | null;
-        secondary_muscles_json: string | null;
-      }>();
-    // AI-picked exercises arrive with a description but no secondary muscles yet.
-    if (!cat || (cat.description && cat.secondary_muscles_json != null)) return false;
-    const e = await enrichExercise(env, { name: cat.canonical_name, model });
-    if (!e) return false;
-    await env.DB.prepare(
-      `UPDATE exercise_catalog
-          SET description = COALESCE(description, ?), secondary_muscles_json = ?,
-              primary_muscle = COALESCE(primary_muscle, ?)
-        WHERE id = ?`,
-    )
-      .bind(
-        e.description || null,
-        JSON.stringify(e.secondary_muscles),
-        e.primary_muscle,
-        ex.catalog_id,
-      )
-      .run();
-    return true;
-  }
+  if (ex.catalog_id) return enrichCatalogEntry(env, ex.catalog_id, model);
 
   const e = await enrichExercise(env, { name: ex.name, model });
   if (!e) return false;
   await env.DB.prepare(
     `INSERT INTO exercise_catalog
-       (id, canonical_name, norm_name, primary_muscle, description, secondary_muscles_json, is_seed, created_at)
-     VALUES (?,?,?,?,?,?,0,?)
+       (id, canonical_name, norm_name, primary_muscle, description, secondary_muscles_json,
+      targets_json, movement, is_seed, created_at)
+     VALUES (?,?,?,?,?,?,?,?,0,?)
      ON CONFLICT (norm_name) DO NOTHING`,
   )
     .bind(
@@ -717,6 +746,8 @@ export async function enrichSessionExercise(
       e.primary_muscle,
       e.description || null,
       JSON.stringify(e.secondary_muscles),
+      JSON.stringify(e.targets),
+      e.movement,
       nowIso(),
     )
     .run();

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Select, Sheet, Spinner, TextInput } from "../ui";
 import { scrollFieldIntoView } from "../../lib/dom";
-import { relativeDay } from "../../lib/format";
+import { calendarDate } from "../../lib/format";
 import { todayISO } from "../../lib/day";
 import { EQUIPMENT, capitalize, normalizeExerciseName, searchExerciseCatalog } from "../../lib/workout";
 import { slotMatches, useTaggedCatalog, type TaggedExercise } from "../../lib/slots";
@@ -62,7 +62,7 @@ export function SlotExerciseSheet({
     const e = p.catalog_id ? byId.get(p.catalog_id) : undefined;
     return [
       e?.equipment && capitalize(e.equipment),
-      e?.last_done && relativeDay(e.last_done, today),
+      e?.last_done && calendarDate(e.last_done, today),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -156,7 +156,7 @@ export function SlotExerciseSheet({
                 <div className="text-[11px] font-medium uppercase text-[var(--text-dim)]">
                   Last time
                 </div>
-                {row(last, "last", relativeDay(last.tracking_date, today))}
+                {row(last, "last", calendarDate(last.tracking_date, today))}
               </>
             )}
             {suggestions.length > 0 && (

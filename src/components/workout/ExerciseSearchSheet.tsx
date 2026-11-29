@@ -17,7 +17,7 @@ import {
   normalizeExerciseName,
   searchExerciseCatalog,
 } from "../../lib/workout";
-import { relativeDay } from "../../lib/format";
+import { calendarDate } from "../../lib/format";
 import { todayISO } from "../../lib/day";
 import type { ExerciseCatalogItem, ExerciseSuggestion } from "../../types";
 
@@ -183,7 +183,7 @@ export function ExerciseSearchSheet({
         <span className="flex-none text-right text-xs text-[var(--text-dim)]">
           {[r.primary_muscle, r.equipment].filter(Boolean).join(" · ")}
           {r.from_ai && " · AI"}
-          {lastDone && <span className="block">{relativeDay(lastDone, todayISO())}</span>}
+          {lastDone && <span className="block">{calendarDate(lastDone, todayISO())}</span>}
         </span>
       </button>
     );
@@ -213,7 +213,7 @@ export function ExerciseSearchSheet({
             {sessions.map((g) => (
               <option key={g.id} value={`s:${g.id}`}>
                 {g.label}
-                {g.tracking_date ? ` · ${relativeDay(g.tracking_date, todayISO())}` : ""}
+                {g.tracking_date ? ` · ${calendarDate(g.tracking_date, todayISO())}` : ""}
               </option>
             ))}
           </optgroup>

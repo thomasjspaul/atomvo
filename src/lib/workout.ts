@@ -4,7 +4,7 @@ import type {
   WorkoutSessionDetail,
   WorkoutTemplateItem,
 } from "../types";
-import { kgToLb, lbToKg, relativeDay, round } from "./format";
+import { kgToLb, lbToKg, calendarDate, round } from "./format";
 import { todayISO } from "./day";
 
 /** Fold flat template items into slots by group_key; first (lowest position) is primary. */
@@ -79,7 +79,7 @@ export function groupedSummary(sets: ExercisePerformedSet[], imperial: boolean):
 
 /** Display title for a session: its name, or a relative-day fallback. */
 export function sessionTitle(session: Pick<WorkoutSessionDetail, "title" | "tracking_date">): string {
-  return session.title || `${relativeDay(session.tracking_date, todayISO())} workout`;
+  return session.title || `${calendarDate(session.tracking_date, todayISO())} workout`;
 }
 
 /** Plain-text summary of a session for sharing/pasting: name, each exercise, each set. */

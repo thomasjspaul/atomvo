@@ -37,6 +37,19 @@ export function relativeDay(isoDate: string, todayISO: string): string {
   });
 }
 
+/** Always a calendar date, never "3 days ago": "Sat, Nov 22" (year added when not this year). */
+export function calendarDate(isoDate: string, todayISO?: string): string {
+  const d = new Date(Date.parse(`${isoDate}T00:00:00Z`));
+  const sameYear = !todayISO || isoDate.slice(0, 4) === todayISO.slice(0, 4);
+  return d.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(sameYear ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  });
+}
+
 export function timeOfDay(iso: string): string {
   return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }

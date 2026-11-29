@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { WorkoutSessionDetail } from "../../types";
 import { sessionTitle, sessionToPlainText, setSummary } from "../../lib/workout";
-import { relativeDay } from "../../lib/format";
+import { calendarDate } from "../../lib/format";
 import { todayISO } from "../../lib/day";
 
 export function WorkoutSessionView({
@@ -27,7 +27,7 @@ export function WorkoutSessionView({
         <div>
           <div className="text-sm font-semibold">{sessionTitle(session)}</div>
           <div className="text-[11px] text-[var(--text-dim)]">
-            {relativeDay(session.tracking_date, todayISO())}
+            {calendarDate(session.tracking_date, todayISO())}
             {session.gym_name && ` · ${session.gym_name}`}
           </div>
         </div>

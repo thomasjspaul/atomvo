@@ -17,7 +17,7 @@ import {
 } from "../db";
 import { addDays, todayTrackingDate } from "../time";
 import { normalizeExerciseName } from "../util";
-import { jsonStringArray, lastPerformance } from "../gym";
+import { enrichCatalogEntry, jsonStringArray, lastPerformance, needsAiTags } from "../gym";
 import { MUSCLES, suggestExercises, type ExerciseSuggestionAI } from "../ai";
 
 export const exercises = new Hono<AppContext>();
@@ -315,7 +315,7 @@ exercises.get("/pick-groups", async (c) => {
 exercises.get("/catalog", async (c) => {
   const rows = await c.env.DB.prepare(
     `SELECT ec.id, ec.canonical_name, ec.norm_name, ec.aliases_json,
-            ec.primary_muscle, ec.equipment, ec.is_seed,
+            ec.primary_muscle, ec.equipment, ec.is_seed, ec.targets_json, ec.movement,
             (SELECT MAX(s.tracking_date) FROM workout_exercises we
                JOIN workout_sessions s ON s.id = we.session_id
               WHERE we.catalog_id = ec.id) AS last_done
@@ -330,7 +330,31 @@ exercises.get("/catalog", async (c) => {
     equipment: r.equipment == null ? null : String(r.equipment),
     seed: Number(r.is_seed) === 1,
     last_done: r.last_done == null ? null : String(r.last_done),
+    ai_tags:
+      r.targets_json == null
+        ? null
+        : { targets: jsonStringArray(r.targets_json), movement: r.movement == null ? null : String(r.movement) },
   }));
+
+  // Backfill: exercises the name rules can't place and the AI hasn't tagged yet
+  // get tagged in the background, a few per load (each is tried once: an empty
+  // result is stored as '[]').
+  if (c.env.COHERE_API_KEY) {
+    const todo = rows.results
+      .filter(
+        (r) =>
+          r.targets_json == null &&
+          needsAiTags(String(r.canonical_name), r.primary_muscle == null ? null : String(r.primary_muscle)),
+      )
+      .slice(0, 5)
+      .map((r) => String(r.id));
+    if (todo.length) {
+      const model = (await getSettings(c.env)).cohere_model;
+      c.executionCtx.waitUntil(
+        Promise.all(todo.map((id) => enrichCatalogEntry(c.env, id, model).catch(() => false))),
+      );
+    }
+  }
   return c.json({ exercises });
 });
 
@@ -471,6 +495,14 @@ exercises.post("/", async (c) => {
       nowIso(),
     )
     .run();
+
+  // A brand-new exercise: have the AI fill its secondary muscles and, if the name
+  // rules can't place it, its muscle sub-groups and movement — in the background,
+  // so it's ready for muscle slots without waiting for it to be logged.
+  if (c.env.COHERE_API_KEY) {
+    const model = (await getSettings(c.env)).cohere_model;
+    c.executionCtx.waitUntil(enrichCatalogEntry(c.env, id, model).catch(() => false));
+  }
 
   const entry = await c.env.DB.prepare("SELECT * FROM exercise_catalog WHERE id = ?")
     .bind(id)

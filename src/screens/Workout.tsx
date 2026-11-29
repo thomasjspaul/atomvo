@@ -13,7 +13,7 @@ import {
 import { ActiveSessionView } from "../components/workout/ActiveSessionView";
 import { WorkoutSessionView } from "../components/workout/WorkoutSessionView";
 import { EditSessionView } from "../components/workout/EditSessionView";
-import { relativeDay } from "../lib/format";
+import { calendarDate } from "../lib/format";
 import { todayISO } from "../lib/day";
 import { groupTemplateItems } from "../lib/workout";
 import type { WorkoutTemplateItem } from "../types";
@@ -83,7 +83,7 @@ function StartView({ imperial }: { imperial: boolean }) {
           ) : tracking_date === today ? (
             "Start workout"
           ) : (
-            `Log workout for ${relativeDay(tracking_date, today)}`
+            `Log workout for ${calendarDate(tracking_date, today)}`
           )}
         </Button>
       </Card>
@@ -135,7 +135,7 @@ function StartView({ imperial }: { imperial: boolean }) {
                 <div className="min-w-0">
                   <div className="text-sm font-medium">{s.title || "Workout"}</div>
                   <div className="text-[11px] text-[var(--text-dim)]">
-                    {relativeDay(s.tracking_date, todayISO())}
+                    {calendarDate(s.tracking_date, todayISO())}
                   </div>
                 </div>
                 <span className="text-[11px] text-[var(--text-dim)]">

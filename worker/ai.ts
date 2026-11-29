@@ -1,3 +1,4 @@
+import { MOVEMENTS, MUSCLE_TARGETS, cleanCriteria } from "../shared/muscles";
 import type { Env } from "./env";
 import type { EstimatedItem, Macros } from "../shared/types";
 
@@ -408,6 +409,10 @@ export interface ExerciseEnrichment {
   description: string;
   primary_muscle: string | null;
   secondary_muscles: string[];
+  /** Fine sub-groups (MUSCLE_TARGETS ids), main one first; [] when unsure. */
+  targets: string[];
+  /** One MOVEMENTS id, or null. */
+  movement: string | null;
 }
 
 const EXERCISE_ENRICH_SCHEMA = {
@@ -419,8 +424,10 @@ const EXERCISE_ENRICH_SCHEMA = {
       description: { type: "string" },
       primary_muscle: { type: ["string", "null"] },
       secondary_muscles: { type: "array", items: { type: "string" } },
+      targets: { type: "array", items: { type: "string" } },
+      movement: { type: ["string", "null"] },
     },
-    required: ["description", "primary_muscle", "secondary_muscles"],
+    required: ["description", "primary_muscle", "secondary_muscles", "targets", "movement"],
   },
 };
 
@@ -444,6 +451,12 @@ export async function enrichExercise(
     "description: one short sentence (max ~20 words) on how it's performed and what it trains. No safety disclaimers.",
     `primary_muscle: the single main muscle group, one of ${MUSCLES.join(", ")}.`,
     "secondary_muscles: 0-3 other groups meaningfully worked, from the same list, excluding the primary.",
+    `targets: 1-4 specific muscles worked, main one first, using only these ids: ${MUSCLE_TARGETS.map(
+      (t) => `${t.id} (${t.label})`,
+    ).join(", ")}.`,
+    `movement: the one movement pattern it is, using only these ids, or null if none fits: ${MOVEMENTS.map(
+      (m) => `${m.id} (${m.label})`,
+    ).join(", ")}.`,
   ].join("\n");
   try {
     const raw = await callCohere(
@@ -463,7 +476,18 @@ export async function enrichExercise(
       : [];
     const description = String(raw.description ?? "").trim();
     if (!description && !primary) return null;
-    return { description, primary_muscle: primary, secondary_muscles: secondary };
+    const crit = cleanCriteria({ targets: raw.targets, movements: [raw.movement] });
+    // cleanCriteria sorts by vocabulary order; keep the AI's "main one first".
+    const targets = (Array.isArray(raw.targets) ? raw.targets.map(String) : [])
+      .filter((id, i, arr) => crit.targets.includes(id) && arr.indexOf(id) === i)
+      .slice(0, 4);
+    return {
+      description,
+      primary_muscle: primary,
+      secondary_muscles: secondary,
+      targets,
+      movement: crit.movements[0] ?? null,
+    };
   } catch {
     return null;
   }
