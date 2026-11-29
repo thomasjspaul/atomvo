@@ -52,47 +52,49 @@ export const MUSCLE_TARGETS: MuscleTarget[] = [
 export interface Movement {
   id: string;
   label: string;
+  /** One line on what the movement does and why you'd pick it. */
+  purpose: string;
 }
 
 export const MOVEMENTS: Movement[] = [
-  { id: "horizontal_press", label: "Flat press" },
-  { id: "incline_press", label: "Incline press" },
-  { id: "decline_press", label: "Decline press & dips" },
-  { id: "vertical_press", label: "Overhead press" },
-  { id: "chest_fly", label: "Chest fly" },
-  { id: "horizontal_pull", label: "Row (horizontal pull)" },
-  { id: "vertical_pull", label: "Pulldown & pull-up (vertical pull)" },
-  { id: "straight_arm", label: "Straight-arm pulldown & pullover" },
-  { id: "rear_delt", label: "Rear-delt fly & face pull" },
-  { id: "lateral_raise", label: "Lateral raise" },
-  { id: "front_raise", label: "Front raise" },
-  { id: "upright_row", label: "Upright row" },
-  { id: "shrug", label: "Shrug" },
-  { id: "shoulder_rotation", label: "External & internal rotation" },
-  { id: "scap_protraction", label: "Scapular protraction (push-up plus, serratus punch)" },
-  { id: "curl", label: "Biceps curl" },
-  { id: "hammer_curl", label: "Hammer & reverse curl" },
-  { id: "overhead_extension", label: "Overhead triceps extension" },
-  { id: "triceps_extension", label: "Pushdown, skull crusher & kickback" },
-  { id: "squat", label: "Squat & leg press" },
-  { id: "hinge", label: "Hip hinge (deadlift, RDL, back extension)" },
-  { id: "single_leg", label: "Lunge, split squat & step-up" },
-  { id: "hip_thrust", label: "Hip thrust & bridge" },
-  { id: "knee_extension", label: "Leg extension" },
-  { id: "knee_flexion", label: "Leg curl" },
-  { id: "hip_abduction", label: "Hip abduction" },
-  { id: "hip_adduction", label: "Hip adduction" },
-  { id: "glute_kickback", label: "Glute kickback" },
-  { id: "calf_raise", label: "Calf raise" },
-  { id: "core_flexion", label: "Crunch, sit-up & rollout" },
-  { id: "hip_flexion", label: "Leg raise & hip flexion" },
-  { id: "core_rotation", label: "Rotation & side bend" },
-  { id: "core_hold", label: "Plank & anti-rotation" },
-  { id: "loaded_carry", label: "Loaded carry" },
-  { id: "neck", label: "Neck flexion & extension" },
-  { id: "grip", label: "Wrist & grip" },
-  { id: "power", label: "Power, Olympic & jumps" },
-  { id: "cardio", label: "Cardio" },
+  { id: "horizontal_press", label: "Flat press", purpose: "Pressing straight out from the chest; the main mid-chest builder, with front delts and triceps helping." },
+  { id: "incline_press", label: "Incline press", purpose: "Pressing up at 30–45°; shifts the work to the upper chest and front delts." },
+  { id: "decline_press", label: "Decline press & dips", purpose: "Pressing downward (decline bench, dips); biases the lower chest and triceps." },
+  { id: "vertical_press", label: "Overhead press", purpose: "Pressing overhead; the main shoulder (front and side delt) builder." },
+  { id: "chest_fly", label: "Chest fly", purpose: "Arms sweep together with straight-ish elbows; stretches and isolates the chest with little triceps." },
+  { id: "horizontal_pull", label: "Row (horizontal pull)", purpose: "Pulling toward the torso; builds back thickness (upper back, rhomboids) and lats." },
+  { id: "vertical_pull", label: "Pulldown & pull-up (vertical pull)", purpose: "Pulling down from overhead; builds back width (lats), biceps helping." },
+  { id: "straight_arm", label: "Straight-arm pulldown & pullover", purpose: "Lats without the biceps: arms stay straight and pull down in an arc." },
+  { id: "rear_delt", label: "Rear-delt fly & face pull", purpose: "Arms pull out and back; hits the rear delts and upper back for posture and shoulder health." },
+  { id: "lateral_raise", label: "Lateral raise", purpose: "Arms raise out to the side; isolates the side delts for wider shoulders." },
+  { id: "front_raise", label: "Front raise", purpose: "Arms raise straight in front; isolates the front delts (often already worked by presses)." },
+  { id: "upright_row", label: "Upright row", purpose: "Elbows pull up along the body; side delts and upper traps." },
+  { id: "shrug", label: "Shrug", purpose: "Shoulders lift straight up; isolates the upper traps." },
+  { id: "shoulder_rotation", label: "External & internal rotation", purpose: "Small rotations with the elbow fixed; strengthens the rotator cuff to keep shoulders healthy." },
+  { id: "scap_protraction", label: "Scapular protraction (push-up plus, serratus punch)", purpose: "Shoulder blades push forward around the ribs; trains the serratus for healthy pressing." },
+  { id: "curl", label: "Biceps curl", purpose: "Elbow bends with palms up; the main biceps builder." },
+  { id: "hammer_curl", label: "Hammer & reverse curl", purpose: "Curling with thumbs up or palms down; brachialis and forearms, for thicker arms." },
+  { id: "overhead_extension", label: "Overhead triceps extension", purpose: "Straightening the elbow with arms overhead; stretches and builds the triceps long head." },
+  { id: "triceps_extension", label: "Pushdown, skull crusher & kickback", purpose: "Straightening the elbow with arms down or in front; mainly the lateral and medial triceps heads." },
+  { id: "squat", label: "Squat & leg press", purpose: "Heavy two-legged knee bend (squat, leg press, hack squat); the main quad and glute builder." },
+  { id: "hinge", label: "Hip hinge (deadlift, RDL, back extension)", purpose: "Bending at the hips with a flat back (deadlift, RDL); the main hamstring and glute builder." },
+  { id: "single_leg", label: "Lunge, split squat & step-up", purpose: "One leg at a time (lunge, split squat, step-up); fixes left/right imbalances and needs less weight." },
+  { id: "hip_thrust", label: "Hip thrust & bridge", purpose: "Hips drive up from a bench or the floor; isolates the glutes with little lower-back load." },
+  { id: "knee_extension", label: "Leg extension", purpose: "Straightening the knee against resistance; isolates the quads without loading the back." },
+  { id: "knee_flexion", label: "Leg curl", purpose: "Bending the knee against resistance (leg curl); the hamstrings' other job, which hinges barely train." },
+  { id: "hip_abduction", label: "Hip abduction", purpose: "Legs push out to the side; the side glutes that steady the hips and knees." },
+  { id: "hip_adduction", label: "Hip adduction", purpose: "Legs squeeze in; the inner thighs." },
+  { id: "glute_kickback", label: "Glute kickback", purpose: "One leg drives back; isolates the glute." },
+  { id: "calf_raise", label: "Calf raise", purpose: "Rising onto the toes; straight-knee works the gastrocnemius, bent-knee (seated) the soleus." },
+  { id: "core_flexion", label: "Crunch, sit-up & rollout", purpose: "Curling the spine (crunch, sit-up, rollout); the abs' main job." },
+  { id: "hip_flexion", label: "Leg raise & hip flexion", purpose: "Lifting the legs (hanging leg raise, L-sit); hip flexors plus lower abs, different from crunching." },
+  { id: "core_rotation", label: "Rotation & side bend", purpose: "Twisting or bending sideways; trains the obliques." },
+  { id: "core_hold", label: "Plank & anti-rotation", purpose: "Holding still against a push or pull (plank, Pallof press); core stability that protects the spine." },
+  { id: "loaded_carry", label: "Loaded carry", purpose: "Walking with heavy weight; grip, traps and core together. A good finisher when machines are scarce." },
+  { id: "neck", label: "Neck flexion & extension", purpose: "Moving the head against resistance; neck strength and posture." },
+  { id: "grip", label: "Wrist & grip", purpose: "Wrist curls and holds; forearms and grip strength." },
+  { id: "power", label: "Power, Olympic & jumps", purpose: "Explosive lifts and jumps; speed and power rather than muscle size." },
+  { id: "cardio", label: "Cardio", purpose: "Conditioning: heart and lungs." },
 ];
 
 const TARGET_BY_ID = new Map(MUSCLE_TARGETS.map((t) => [t.id, t]));
@@ -100,6 +102,7 @@ const MOVEMENT_BY_ID = new Map(MOVEMENTS.map((m) => [m.id, m]));
 
 export const targetLabel = (id: string) => TARGET_BY_ID.get(id)?.label ?? id;
 export const movementLabel = (id: string) => MOVEMENT_BY_ID.get(id)?.label ?? id;
+export const movementPurpose = (id: string) => MOVEMENT_BY_ID.get(id)?.purpose ?? "";
 
 /** What a muscle slot accepts. Empty list = no restriction on that axis. */
 export interface SlotCriteria {

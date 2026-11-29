@@ -5,7 +5,7 @@ import { calendarDate } from "../../lib/format";
 import { todayISO } from "../../lib/day";
 import { EQUIPMENT, capitalize, normalizeExerciseName, searchExerciseCatalog } from "../../lib/workout";
 import { slotMatches, useTaggedCatalog, type TaggedExercise } from "../../lib/slots";
-import { movementLabel, targetLabel } from "../../../shared/muscles";
+import { movementLabel, movementPurpose, targetLabel } from "../../../shared/muscles";
 import type { WorkoutExercise } from "../../types";
 
 type Pick = { name: string; catalog_id: string | null };
@@ -117,6 +117,12 @@ export function SlotExerciseSheet({
             </span>
           ))}
         </div>
+
+        {slot.movements.length > 0 && (
+          <p className="text-[11px] leading-snug text-[var(--text-dim)]">
+            {slot.movements.map((id) => movementPurpose(id)).join(" ")}
+          </p>
+        )}
 
         <div className="flex gap-2">
           <div className="min-w-0 flex-1">

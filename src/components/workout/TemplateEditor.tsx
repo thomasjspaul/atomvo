@@ -3,11 +3,15 @@ import { Button, Field, Sheet, Spinner, TextInput } from "../ui";
 import { ExercisePickerField } from "./ExercisePickerField";
 import { SlotCriteriaEditor } from "./SlotCriteriaEditor";
 import {
+  MOVEMENTS,
   MUSCLE_TARGETS,
   defaultSlotLabel,
   isKeyTarget,
+  movementPurpose,
+  targetLabel,
   type SlotCriteria,
 } from "../../../shared/muscles";
+import { movementsFor, useTaggedCatalog } from "../../lib/slots";
 import { useReplaceTemplateItems, useUpsertTemplate } from "../../lib/queries";
 import { groupTemplateItems } from "../../lib/workout";
 import type { WorkoutTemplate } from "../../types";
@@ -76,6 +80,7 @@ export function TemplateEditor({
       : null,
   );
   const [moreOpen, setMoreOpen] = useState<string | null>(null);
+  const { exercises: tagged } = useTaggedCatalog();
 
   const busy = upsert.isPending || replaceItems.isPending;
   const incompleteSlot = slots.some((s) => s.crit && !hasCrit(s.crit));
@@ -101,25 +106,25 @@ export function TemplateEditor({
     });
   };
 
-  // Muscle grid: tap to add a slot for that muscle, tap again to take it out.
-  const muscleOn = (id: string) => slots.some((s) => s.crit?.targets.includes(id));
-  const toggleMuscle = (id: string) => {
-    if (!muscleOn(id)) {
-      setSlots((ss) => [
-        ...ss,
-        blankSlot({ targets: [id], movements: [], ...(isKeyTarget(id) ? {} : { optional: true }) }),
-      ]);
-      return;
+  // Muscle grid: every tap adds a slot, so a muscle can be trained twice
+  // (e.g. a heavy squat and a lunge). Slots are removed from the list.
+  const muscleCount = (id: string) => slots.filter((s) => s.crit?.targets.includes(id)).length;
+  const addMuscle = (id: string) =>
+    setSlots((ss) => [
+      ...ss,
+      blankSlot({ targets: [id], movements: [], ...(isKeyTarget(id) ? {} : { optional: true }) }),
+    ]);
+
+  /** An earlier slot that trains the same muscle the same way, if any. */
+  const sameAs = (i: number): number | null => {
+    const c = slots[i].crit;
+    if (!c) return null;
+    const key = (x: SlotCriteria) => [...x.movements].sort().join(",");
+    for (let j = 0; j < i; j++) {
+      const o = slots[j].crit;
+      if (o && o.targets.some((t) => c.targets.includes(t)) && key(o) === key(c)) return j;
     }
-    setSlots((ss) =>
-      ss.flatMap((s) => {
-        if (!s.crit?.targets.includes(id)) return [s];
-        const targets = s.crit.targets.filter((t) => t !== id);
-        return targets.length || s.crit.movements.length
-          ? [{ ...s, crit: { ...s.crit, targets } }]
-          : [];
-      }),
-    );
+    return null;
   };
 
   const save = async () => {
@@ -336,25 +341,30 @@ export function TemplateEditor({
 
         <div className="space-y-2">
           <div className="text-xs font-medium text-[var(--text-dim)]">Tap muscles to add them</div>
+          <p className="text-[11px] leading-snug text-[var(--text-dim)]">
+            Tap a muscle again to train it twice, e.g. Quads with a heavy squat and again with
+            lunges. Give each one a different movement below.
+          </p>
           {AREAS.map((area) => (
             <div key={area}>
               <div className="mb-1 text-[10px] uppercase text-[var(--text-dim)]">{area}</div>
               <div className="flex flex-wrap gap-1">
                 {MUSCLE_TARGETS.filter((t) => t.area === area).map((t) => {
-                  const on = muscleOn(t.id);
+                  const n = muscleCount(t.id);
+                  const on = n > 0;
                   return (
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => toggleMuscle(t.id)}
+                      onClick={() => addMuscle(t.id)}
                       className={`rounded-full border px-2.5 py-1 text-xs ${
                         on
                           ? "border-[var(--pro)] bg-[var(--pro)] font-medium text-black"
                           : "border-[var(--border)] bg-[var(--surface-2)]"
                       }`}
                     >
-                      {on && "✓ "}
                       {t.label}
+                      {n > 1 ? ` ×${n}` : on ? " ✓" : ""}
                     </button>
                   );
                 })}
@@ -387,6 +397,7 @@ export function TemplateEditor({
               {s.crit ? (
                 <>
                   <div className="flex items-center gap-1.5">
+                    <span className="flex-none text-[11px] text-[var(--text-dim)]">{i + 1}.</span>
                     <button
                       type="button"
                       onClick={() =>
@@ -413,6 +424,19 @@ export function TemplateEditor({
                     />
                     {arrows(i, s.key)}
                   </div>
+                  <MovementPicker
+                    crit={s.crit}
+                    relevant={movementsFor(tagged, s.crit.targets)}
+                    onChange={(movements) => setSlot(s.key, { crit: { ...s.crit!, movements } })}
+                  />
+                  {sameAs(i) != null && (
+                    <p className="mt-1 text-[11px] text-[var(--warn)]">
+                      Same as #{sameAs(i)! + 1}: both train{" "}
+                      {s.crit.targets.map(targetLabel).join(" & ")}{" "}
+                      {s.crit.movements.length ? "the same way" : "with any exercise"}. Pick a
+                      different movement for each so they work it differently.
+                    </p>
+                  )}
                   <button
                     type="button"
                     onClick={() => setMoreOpen((k) => (k === s.key ? null : s.key))}
@@ -420,9 +444,7 @@ export function TemplateEditor({
                   >
                     {moreOpen === s.key
                       ? "Hide options"
-                      : `More: movement, combine muscles, suggestions${
-                          s.crit.movements.length || s.alts.length ? " (set)" : ""
-                        }`}
+                      : `More: combine muscles, suggested exercises${s.alts.length ? ` (${s.alts.length})` : ""}`}
                   </button>
                   {moreOpen === s.key && (
                     <div className="mt-1.5 space-y-1.5">
@@ -453,5 +475,65 @@ export function TemplateEditor({
         {footer}
       </div>
     </Sheet>
+  );
+}
+
+/** Inline movement choice for a muscle slot, with what each chosen movement is for. */
+function MovementPicker({
+  crit,
+  relevant,
+  onChange,
+}: {
+  crit: SlotCriteria;
+  relevant: Set<string>;
+  onChange: (movements: string[]) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = MOVEMENTS.filter(
+    (m) => all || relevant.has(m.id) || crit.movements.includes(m.id) || !crit.targets.length,
+  );
+  const toggle = (id: string) =>
+    onChange(
+      crit.movements.includes(id)
+        ? crit.movements.filter((x) => x !== id)
+        : [...crit.movements, id],
+    );
+  return (
+    <div className="mt-1.5 space-y-1">
+      <div className="flex flex-wrap gap-1">
+        <span className="py-0.5 text-[11px] text-[var(--text-dim)]">How:</span>
+        {shown.map((m) => {
+          const on = crit.movements.includes(m.id);
+          return (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => toggle(m.id)}
+              className={`rounded-full border px-2 py-0.5 text-[11px] ${
+                on
+                  ? "border-[var(--pro)] bg-[var(--pro)] font-medium text-black"
+                  : "border-[var(--border)] bg-[var(--surface-2)]"
+              }`}
+            >
+              {m.label}
+            </button>
+          );
+        })}
+        {crit.targets.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setAll((a) => !a)}
+            className="py-0.5 text-[11px] text-[var(--text-dim)] underline"
+          >
+            {all ? "fewer" : "all"}
+          </button>
+        )}
+      </div>
+      <p className="text-[11px] leading-snug text-[var(--text-dim)]">
+        {crit.movements.length
+          ? crit.movements.map((id) => movementPurpose(id)).join(" ")
+          : "Any movement: you'll see every exercise for this muscle. Pick one to say what this slot is for."}
+      </p>
+    </div>
   );
 }
