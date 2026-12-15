@@ -13,12 +13,16 @@ async function handle<T>(res: Response): Promise<T> {
     data = text ? JSON.parse(text) : {};
   } catch {
     // An HTML page instead of JSON: Cloudflare's timeout/error page, or a login redirect.
+    // Cloudflare's own pages carry "error code: NNNN" (1015 = rate limited by a zone rule).
+    const cf = /error code:?\s*(\d{3,4})/i.exec(text)?.[1];
     const why =
       res.status === 524 || res.status === 504
         ? "The server took too long to answer. Try again in a minute."
-        : res.ok
-          ? "Unexpected response from the server — try reloading the app."
-          : `Server error (HTTP ${res.status}).`;
+        : res.status === 429
+          ? `Too many requests — Cloudflare is rate-limiting. Wait a minute and try again${cf ? ` (Cloudflare error ${cf})` : ""}.`
+          : res.ok
+            ? "Unexpected response from the server — try reloading the app."
+            : `Server error (HTTP ${res.status}${cf ? `, Cloudflare error ${cf}` : ""}).`;
     throw new ApiError(res.status, why);
   }
   if (!res.ok) {

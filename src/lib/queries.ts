@@ -704,19 +704,20 @@ export function useSuggestExerciseNames() {
   });
 }
 
-// Everything that shows exercise names or history needs a refresh after a rename/undo.
+// After a rename/undo: refetch only what the clean-up sheet and the Gym tab show right
+// now; everything else is marked stale and refetches when next viewed. Refetching every
+// exercise/workout query at once sent a burst big enough to hit Cloudflare's rate limit (429).
+const REFETCH_NOW = new Set(["exercise-names", "strength", "key-lifts"]);
 function invalidateExerciseData(qc: ReturnType<typeof useQueryClient>) {
+  const affected = (k: string) =>
+    k.startsWith("exercise") || k.startsWith("workout") || k === "strength" || k === "key-lifts" || k === "insights";
+  qc.invalidateQueries({ predicate: (q) => REFETCH_NOW.has(String(q.queryKey[0])) });
   qc.invalidateQueries({
     predicate: (q) => {
       const k = String(q.queryKey[0] ?? "");
-      return (
-        k.startsWith("exercise") ||
-        k.startsWith("workout") ||
-        k === "strength" ||
-        k === "key-lifts" ||
-        k === "insights"
-      );
+      return affected(k) && !REFETCH_NOW.has(k);
     },
+    refetchType: "none",
   });
 }
 
