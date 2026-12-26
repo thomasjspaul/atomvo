@@ -4,6 +4,7 @@ import type { WhoopStatus } from "../../shared/types";
 import { nowIso } from "../db";
 import {
   authorizeUrl,
+  claimTouchSync,
   completeConnect,
   disconnect,
   handleWebhook,
@@ -77,6 +78,17 @@ whoop.get("/callback", async (c) => {
   // Fill in everything since the last CSV/API row in the background.
   c.executionCtx.waitUntil(syncSinceLatest(c.env).catch((e) => console.error("whoop sync", e)));
   return back("connected");
+});
+
+// The app calls this when it opens or comes back to the foreground. Whoop
+// webhooks can't get past the zone's Bot Fight Mode, so this (plus the nightly
+// cron) is what keeps the data current.
+whoop.post("/touch", async (c) => {
+  const started = await claimTouchSync(c.env).catch(() => false);
+  if (started) {
+    c.executionCtx.waitUntil(syncSinceLatest(c.env).catch((e) => console.error("whoop touch sync", e)));
+  }
+  return c.json({ started });
 });
 
 whoop.post("/sync", async (c) => {

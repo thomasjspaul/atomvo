@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import type {
@@ -243,6 +244,39 @@ export function useWhoopSync() {
       }
     },
   });
+}
+
+/**
+ * On app open and whenever it returns to the foreground, ask the Worker to sync
+ * Whoop (it only does so if the last sync is 15+ min old), then refresh the
+ * Whoop-backed queries once the background sync has had time to finish.
+ */
+export function useWhoopAutoSync() {
+  const qc = useQueryClient();
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const touch = () => {
+      if (document.visibilityState !== "visible") return;
+      api
+        .post<{ started: boolean }>("/api/whoop/touch")
+        .then((r) => {
+          if (!r.started) return;
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            for (const k of ["whoop-status", "day", "stats", "insights"]) {
+              qc.invalidateQueries({ queryKey: [k] });
+            }
+          }, 20_000);
+        })
+        .catch(() => {}); // not connected / offline: nothing to do
+    };
+    touch();
+    document.addEventListener("visibilitychange", touch);
+    return () => {
+      document.removeEventListener("visibilitychange", touch);
+      clearTimeout(timer);
+    };
+  }, [qc]);
 }
 
 export function useWhoopDisconnect() {

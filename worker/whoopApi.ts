@@ -11,7 +11,7 @@ import { trackingDate } from "./time";
 const AUTH_URL = "https://api.prod.whoop.com/oauth/oauth2/auth";
 const TOKEN_URL = "https://api.prod.whoop.com/oauth/oauth2/token";
 const API_BASE = "https://api.prod.whoop.com/developer";
-export const WHOOP_SCOPES = "offline read:workout read:recovery read:cycles read:profile";
+export const WHOOP_SCOPES = "offline read:workout read:recovery read:cycles read:sleep read:profile";
 
 const REFRESH_MARGIN_MS = 5 * 60_000;
 const LOCK_MS = 30_000;
@@ -392,6 +392,24 @@ interface ApiRecovery {
   } | null;
 }
 
+interface ApiSleep {
+  id: string;
+  cycle_id?: number;
+  start: string;
+  end: string;
+  timezone_offset?: string;
+  nap?: boolean;
+  score_state?: string;
+  score?: {
+    stage_summary?: Record<string, number | undefined>;
+    sleep_needed?: Record<string, number | undefined>;
+    respiratory_rate?: number;
+    sleep_performance_percentage?: number;
+    sleep_consistency_percentage?: number;
+    sleep_efficiency_percentage?: number;
+  } | null;
+}
+
 interface SyncCtx {
   appTz: string;
   roll: number;
@@ -510,11 +528,45 @@ async function upsertWorkout(env: Env, ctx: SyncCtx, w: ApiWorkout): Promise<boo
   return true;
 }
 
+/** The night's sleep in the CSV's cycle-row columns (minutes, %). Empty when unscored. */
+function sleepColumns(s: ApiSleep | undefined): Record<string, string> {
+  if (!s || s.score_state !== "SCORED" || !s.score) return {};
+  const st = s.score.stage_summary ?? {};
+  const need = s.score.sleep_needed ?? {};
+  const min = (ms: number | undefined) => (ms == null ? null : ms / 60_000);
+  const asleep =
+    (st.total_light_sleep_time_milli ?? 0) +
+    (st.total_slow_wave_sleep_time_milli ?? 0) +
+    (st.total_rem_sleep_time_milli ?? 0);
+  const needMs =
+    (need.baseline_milli ?? 0) +
+    (need.need_from_sleep_debt_milli ?? 0) +
+    (need.need_from_recent_strain_milli ?? 0) +
+    (need.need_from_recent_nap_milli ?? 0);
+  return {
+    "Sleep onset": localStamp(s.start, s.timezone_offset),
+    "Wake onset": localStamp(s.end, s.timezone_offset),
+    "Sleep performance %": str(s.score.sleep_performance_percentage),
+    "Respiratory rate (rpm)": str(s.score.respiratory_rate, 1),
+    "Asleep duration (min)": str(min(asleep)),
+    "In bed duration (min)": str(min(st.total_in_bed_time_milli)),
+    "Light sleep duration (min)": str(min(st.total_light_sleep_time_milli)),
+    "Deep (SWS) duration (min)": str(min(st.total_slow_wave_sleep_time_milli)),
+    "REM duration (min)": str(min(st.total_rem_sleep_time_milli)),
+    "Awake duration (min)": str(min(st.total_awake_time_milli)),
+    "Sleep need (min)": str(min(needMs)),
+    "Sleep debt (min)": str(min(need.need_from_sleep_debt_milli)),
+    "Sleep efficiency %": str(s.score.sleep_efficiency_percentage),
+    "Sleep consistency %": str(s.score.sleep_consistency_percentage),
+  };
+}
+
 async function upsertCycle(
   env: Env,
   ctx: SyncCtx,
   c: ApiCycle,
   rec: ApiRecovery | undefined,
+  sleep?: ApiSleep,
 ): Promise<string | null> {
   // Like the CSV import, only finished cycles: the day's burn isn't final until then.
   if (!c.end || c.score_state !== "SCORED" || !c.score) return null;
@@ -532,7 +584,8 @@ async function upsertCycle(
     "Energy burned (cal)": str(c.score.kilojoule != null ? c.score.kilojoule / KJ_PER_KCAL : null),
     "Max HR (bpm)": str(c.score.max_heart_rate),
     "Average HR (bpm)": str(c.score.average_heart_rate),
-    _whoop: { cycle_id: c.id, sleep_id: rec?.sleep_id ?? null },
+    ...sleepColumns(sleep),
+    _whoop: { cycle_id: c.id, sleep_id: rec?.sleep_id ?? sleep?.id ?? null },
   };
   const td = midTrackingDate(ctx, c.start, c.end);
   await upsertRow(
@@ -564,15 +617,24 @@ async function refreshEnergy(env: Env, ctx: SyncCtx, dates: Iterable<string>): P
 }
 
 async function syncCycles(env: Env, ctx: SyncCtx, startIso: string): Promise<number> {
-  const [cycles, recoveries] = await Promise.all([
+  // Recoveries and sleeps sort by the sleep, which starts the cycle: look a day further back.
+  const earlier = new Date(Date.parse(startIso) - DAY_MS).toISOString();
+  const [cycles, recoveries, sleeps] = await Promise.all([
     collect<ApiCycle>(env, "/v2/cycle", startIso),
-    // A recovery sorts by its sleep, which starts the cycle: look a day further back.
-    collect<ApiRecovery>(env, "/v2/recovery", new Date(Date.parse(startIso) - DAY_MS).toISOString()),
+    collect<ApiRecovery>(env, "/v2/recovery", earlier),
+    // Optional: a connection made without read:sleep just has no sleep columns.
+    collect<ApiSleep>(env, "/v2/activity/sleep", earlier).catch(() => [] as ApiSleep[]),
   ]);
   const recByCycle = new Map(recoveries.map((r) => [r.cycle_id, r]));
+  const sleepById = new Map(sleeps.map((s) => [s.id, s]));
+  const sleepByCycle = new Map(
+    sleeps.filter((s) => !s.nap && s.cycle_id != null).map((s) => [s.cycle_id!, s]),
+  );
   const days: string[] = [];
   for (const c of cycles) {
-    const td = await upsertCycle(env, ctx, c, recByCycle.get(c.id));
+    const rec = recByCycle.get(c.id);
+    const sleep = (rec?.sleep_id && sleepById.get(rec.sleep_id)) || sleepByCycle.get(c.id);
+    const td = await upsertCycle(env, ctx, c, rec, sleep);
     if (td) days.push(td);
   }
   await refreshEnergy(env, ctx, days);
@@ -617,6 +679,25 @@ export async function syncSinceLatest(env: Env): Promise<WhoopSyncResult> {
       .run();
     throw e;
   }
+}
+
+export const TOUCH_INTERVAL_MS = 15 * 60_000;
+
+/**
+ * Called when the app is opened: start a background sync if the last one began
+ * over 15 minutes ago. The conditional UPDATE claims the slot, so opening the
+ * app on two devices at once still runs one sync. Returns whether it started.
+ */
+export async function claimTouchSync(env: Env): Promise<boolean> {
+  if (!whoopConfigured(env)) return false;
+  const now = Date.now();
+  const r = await env.DB.prepare(
+    `UPDATE whoop_auth SET last_sync_at = ?
+      WHERE id = 1 AND (last_sync_at IS NULL OR last_sync_at < ?)`,
+  )
+    .bind(new Date(now).toISOString(), new Date(now - TOUCH_INTERVAL_MS).toISOString())
+    .run();
+  return r.meta.changes === 1;
 }
 
 /** Nightly safety net (cron): no-op unless configured and connected. */

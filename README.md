@@ -170,13 +170,13 @@ API rows go into `whoop_data` in the same shape as the CSV rows, so a later expo
 updates them instead of duplicating them.
 
 1. Sign in at [developer-dashboard.whoop.com](https://developer-dashboard.whoop.com) and create an
-   app. Scopes: `read:workout`, `read:recovery`, `read:cycles`, `read:profile` (plus `offline`,
+   app. Scopes: `read:workout`, `read:recovery`, `read:cycles`, `read:sleep`, `read:profile` (plus `offline`,
    which the app requests).
    - Redirect URL: `https://<your-domain>/api/whoop/callback`
-   - Webhook URL: `https://<your-domain>/api/whoop/webhook`, model version **v2**
-2. Cloudflare Access: add a **Bypass → Everyone** application for `<your-domain>/api/whoop/webhook`.
-   Whoop can't log in, so the Worker checks Whoop's `X-WHOOP-Signature` instead. The other
-   `/api/whoop/*` routes stay behind Access.
+   - Webhook URL (optional, see below): `https://<your-domain>/api/whoop/webhook`, model version **v2**
+2. Only if you use the webhook: add a Cloudflare Access **Bypass → Everyone** rule for
+   `<your-domain>/api/whoop/webhook`. Whoop can't log in, so the Worker checks Whoop's
+   `X-WHOOP-Signature` instead. The other `/api/whoop/*` routes stay behind Access.
 3. Set the secrets (for a second instance, add `--env <name>`; it needs its own Whoop app, because a
    Whoop app has one webhook URL):
    ```sh
@@ -188,11 +188,15 @@ updates them instead of duplicating them.
    your newest imported Whoop row.
 
 How it stays current:
-- `workout.updated` / `workout.deleted` webhooks update a workout a few minutes after Whoop scores it.
-- `recovery.updated` (each morning) pulls the last few cycles. Only finished cycles are stored, and
-  their energy becomes that day's calories burned (`daily_energy`).
-- The daily cron re-syncs from just before the newest stored row (at least 3 days), so missed
-  webhooks or a broken connection are filled in. Settings shows the last sync and any error.
+- When the app opens or returns to the foreground it calls `POST /api/whoop/touch`, which starts a
+  background sync if the last one began 15+ minutes ago.
+- The daily cron does the same. Each sync re-reads from just before the newest stored row (at least 3
+  days), so a gap or a broken connection is filled in. Settings shows the last sync and any error.
+- Only finished cycles are stored. Their energy becomes that day's calories burned (`daily_energy`),
+  and the night's sleep is merged into the cycle row in the CSV's columns.
+- Webhooks (`workout.*`, `recovery.updated`) are supported for near-real-time updates, but only if
+  nothing in front of the Worker blocks them. Cloudflare **Bot Fight Mode** challenges them and, on
+  the free plan, can't be skipped for one path, so leave the webhook URL empty in that case.
 
 With no `WHOOP_*` secrets the card is hidden and nothing runs.
 

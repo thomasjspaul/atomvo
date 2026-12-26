@@ -3,6 +3,7 @@ import { Route, Routes, useNavigate } from "react-router";
 import { BottomNav } from "./components/BottomNav";
 import { LogMealSheet } from "./screens/LogMeal";
 import { Today } from "./screens/Today";
+import { useWhoopAutoSync } from "./lib/queries";
 
 const History = lazy(() => import("./screens/History").then((m) => ({ default: m.History })));
 const Workout = lazy(() => import("./screens/Workout").then((m) => ({ default: m.Workout })));
@@ -19,6 +20,7 @@ export const useLogSheet = () => useContext(LogSheetContext);
 export function App() {
   const [logOpen, setLogOpen] = useState(false);
   const navigate = useNavigate();
+  useWhoopAutoSync();
 
   return (
     <LogSheetContext.Provider value={{ open: () => setLogOpen(true) }}>

@@ -593,8 +593,8 @@ function WhoopConnectCard() {
             <p className="text-[11px] text-[var(--warn)]">{s.last_sync_error}</p>
           )}
           <p className="text-[11px] text-[var(--text-dim)]">
-            Workouts arrive a few minutes after Whoop scores them. Each morning's recovery brings in
-            the finished day (strain, calories burned, HRV). A nightly check fills any gaps, so no
+            Syncs in the background whenever you open the app (at most every 15 minutes) and once a
+            night: workouts, finished days (strain, calories burned, recovery, HRV) and sleep. No
             exports needed.
           </p>
           <div className="flex gap-2">
