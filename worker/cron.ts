@@ -1,6 +1,7 @@
 import type { Env } from "./env";
 import { nowIso } from "./db";
 import { recomputeTarget } from "./service";
+import { whoopNightly } from "./whoopApi";
 
 const DAILY_RECOMPUTE = "0 9 * * *";
 const DAILY_PURGE = "15 9 * * *";
@@ -8,6 +9,9 @@ const DAILY_PURGE = "15 9 * * *";
 export async function handleScheduled(event: ScheduledController, env: Env): Promise<void> {
   switch (event.cron) {
     case DAILY_RECOMPUTE:
+      // Whoop safety net first (missed webhooks, finished cycles), so the target
+      // below uses the latest calories burned.
+      await whoopNightly(env).catch((e) => console.error("whoop nightly failed", e));
       // Refresh today's target from the latest synced weight / BMR. No-op when unchanged.
       await recomputeTarget(env, "cron").catch((e) => console.error("recompute failed", e));
       return;
@@ -16,6 +20,7 @@ export async function handleScheduled(event: ScheduledController, env: Env): Pro
       return;
     default:
       // If only one trigger fires in local testing, run both.
+      await whoopNightly(env).catch(() => null);
       await recomputeTarget(env, "cron").catch(() => null);
       await purgeExpiredPhotos(env).catch(() => null);
   }

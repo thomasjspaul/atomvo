@@ -29,6 +29,7 @@ import type {
   WeightTrendPoint,
   WeightsResponse,
   WhoopImportResult,
+  WhoopStatus,
   WorkoutHistoryResponse,
   WorkoutSessionDetail,
   WorkoutTemplate,
@@ -221,6 +222,34 @@ export function useImportWhoop() {
       qc.invalidateQueries({ queryKey: ["stats"] });
       qc.invalidateQueries({ queryKey: ["insights"] });
     },
+  });
+}
+
+export function useWhoopStatus() {
+  return useQuery({
+    queryKey: ["whoop-status"],
+    queryFn: () => api.get<WhoopStatus>("/api/whoop/status"),
+  });
+}
+
+export function useWhoopSync() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api.post<{ from: string; workouts: number; cycles: number }>("/api/whoop/sync"),
+    onSettled: () => {
+      for (const k of ["whoop-status", "day", "stats", "insights"]) {
+        qc.invalidateQueries({ queryKey: [k] });
+      }
+    },
+  });
+}
+
+export function useWhoopDisconnect() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<{ ok: true }>("/api/whoop/disconnect"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["whoop-status"] }),
   });
 }
 

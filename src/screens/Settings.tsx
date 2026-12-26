@@ -1,10 +1,18 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import { useAddWeight, useImportWhoop, useImportWyze, useSettings } from "../lib/queries";
+import {
+  useAddWeight,
+  useImportWhoop,
+  useImportWyze,
+  useSettings,
+  useWhoopDisconnect,
+  useWhoopStatus,
+  useWhoopSync,
+} from "../lib/queries";
 import { Button, Card, Field, Select, Spinner, TextInput } from "../components/ui";
 import { Screen } from "../App";
-import { cmToFtIn, displayWeight, ftInToCm } from "../lib/format";
+import { calendarDate, cmToFtIn, displayWeight, ftInToCm, syncedAt } from "../lib/format";
 import type { Settings as SettingsT } from "../types";
 
 const TIMEZONES = [
@@ -479,6 +487,8 @@ export function Settings() {
 
         <WyzeImportCard />
 
+        <WhoopConnectCard />
+
         <WhoopImportCard />
 
         <Button
@@ -542,6 +552,100 @@ function WyzeImportCard() {
   );
 }
 
+/** Whoop developer-API connection: connect once, then data syncs by itself. */
+function WhoopConnectCard() {
+  const status = useWhoopStatus();
+  const sync = useWhoopSync();
+  const disc = useWhoopDisconnect();
+  const [confirmOff, setConfirmOff] = useState(false);
+  // Result of the OAuth round trip: /settings?whoop=connected | error:… | denied:…
+  const [flash] = useState(() => new URLSearchParams(window.location.search).get("whoop"));
+  useEffect(() => {
+    if (flash) window.history.replaceState(null, "", window.location.pathname);
+  }, [flash]);
+
+  const s = status.data;
+  if (!s || !s.configured) return null; // no Whoop keys on this instance
+
+  return (
+    <Card className="space-y-2 text-sm">
+      <h2 className="text-sm font-semibold">Whoop sync</h2>
+      {flash && (
+        <p
+          className={`text-[11px] ${flash === "connected" ? "text-[var(--pro)]" : "text-[var(--warn)]"}`}
+        >
+          {flash === "connected"
+            ? "Connected. Catching up on your data in the background."
+            : `Whoop connection failed: ${flash.replace(/^(error|denied):/, "")}`}
+        </p>
+      )}
+      {s.connected ? (
+        <>
+          <Row label="Status">connected ✓</Row>
+          <Row label="Last sync">{s.last_sync_at ? syncedAt(s.last_sync_at) : "not yet"}</Row>
+          <Row label="Latest workout">
+            {s.latest_workout_date ? calendarDate(s.latest_workout_date) : "none"}
+          </Row>
+          <Row label="Latest full day">
+            {s.latest_cycle_date ? calendarDate(s.latest_cycle_date) : "none"}
+          </Row>
+          {s.last_sync_error && (
+            <p className="text-[11px] text-[var(--warn)]">{s.last_sync_error}</p>
+          )}
+          <p className="text-[11px] text-[var(--text-dim)]">
+            Workouts arrive a few minutes after Whoop scores them. Each morning's recovery brings in
+            the finished day (strain, calories burned, HRV). A nightly check fills any gaps, so no
+            exports needed.
+          </p>
+          <div className="flex gap-2">
+            <Button
+              variant="subtle"
+              className="flex-1"
+              disabled={sync.isPending}
+              onClick={() => sync.mutate()}
+            >
+              {sync.isPending ? <Spinner /> : "Sync now"}
+            </Button>
+            {confirmOff ? (
+              <Button
+                variant="subtle"
+                className="text-[var(--warn)]"
+                disabled={disc.isPending}
+                onClick={() => disc.mutate(undefined, { onSettled: () => setConfirmOff(false) })}
+              >
+                {disc.isPending ? <Spinner /> : "Confirm disconnect"}
+              </Button>
+            ) : (
+              <Button variant="subtle" onClick={() => setConfirmOff(true)}>
+                Disconnect
+              </Button>
+            )}
+          </div>
+          {sync.isError && (
+            <p className="text-[11px] text-[var(--warn)]">{(sync.error as Error).message}</p>
+          )}
+          {sync.data && (
+            <p className="text-[11px] text-[var(--text-dim)]">
+              Synced {sync.data.workouts} workouts and {sync.data.cycles} days since{" "}
+              {calendarDate(sync.data.from.slice(0, 10))}.
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="text-[11px] text-[var(--text-dim)]">
+            Connect once and Whoop workouts, strain, recovery and calories burned sync by
+            themselves. It also fills in everything since your last export.
+          </p>
+          <Button className="w-full" onClick={() => (window.location.href = "/api/whoop/connect")}>
+            Connect Whoop
+          </Button>
+        </>
+      )}
+    </Card>
+  );
+}
+
 function WhoopImportCard() {
   const imp = useImportWhoop();
   const [file, setFile] = useState<File | null>(null);
@@ -549,7 +653,7 @@ function WhoopImportCard() {
 
   return (
     <Card className="space-y-2 text-sm">
-      <h2 className="text-sm font-semibold">Import Whoop data</h2>
+      <h2 className="text-sm font-semibold">Import Whoop data (export)</h2>
       <p className="text-[11px] text-[var(--text-dim)]">
         Upload the <code>.zip</code> from Whoop → Profile → Data Export. Re-uploading is safe —
         only new rows are added, and “Energy burned” becomes each day’s calories-burned figure.

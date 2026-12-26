@@ -15,6 +15,11 @@ export interface Env {
   // secrets (wrangler secret put ...)
   COHERE_API_KEY?: string;
   INGEST_SHARED_SECRET?: string;
+  /** Whoop developer app (developer-dashboard.whoop.com). All three unset = Whoop sync off. */
+  WHOOP_CLIENT_ID?: string;
+  WHOOP_CLIENT_SECRET?: string;
+  /** Random string; encrypts the stored Whoop tokens. */
+  WHOOP_TOKEN_KEY?: string;
 
   // local dev only (.dev.vars) — "1" skips Access on localhost
   DEV_BYPASS?: string;

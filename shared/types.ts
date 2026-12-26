@@ -323,6 +323,17 @@ export interface WyzeImportResult {
   latest: { measured_at: string; weight_kg: number | null; body_fat_pct: number | null } | null;
 }
 
+/** GET /api/whoop/status */
+export interface WhoopStatus {
+  configured: boolean; // the WHOOP_* secrets are set
+  connected: boolean;
+  connected_at: string | null;
+  last_sync_at: string | null;
+  last_sync_error: string | null;
+  latest_workout_date: string | null;
+  latest_cycle_date: string | null;
+}
+
 export interface WhoopImportResult {
   files: Record<
     "cycles" | "sleeps" | "workouts" | "journal",

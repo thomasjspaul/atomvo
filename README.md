@@ -162,9 +162,43 @@ Upload the Wyze `.xlsx` export in Settings, or email it to `scale@<your-domain>`
 needs a Cloudflare Email Routing rule set to **Send to Worker**, and only accepts mail from Wyze
 domains.
 
+## Whoop sync (API)
+
+Optional. With it, Whoop workouts, day strain, recovery and calories burned sync by themselves, and
+the CSV export (Settings → *Import Whoop data*) is only needed for history or the journal.
+API rows go into `whoop_data` in the same shape as the CSV rows, so a later export of the same days
+updates them instead of duplicating them.
+
+1. Sign in at [developer-dashboard.whoop.com](https://developer-dashboard.whoop.com) and create an
+   app. Scopes: `read:workout`, `read:recovery`, `read:cycles`, `read:profile` (plus `offline`,
+   which the app requests).
+   - Redirect URL: `https://<your-domain>/api/whoop/callback`
+   - Webhook URL: `https://<your-domain>/api/whoop/webhook`, model version **v2**
+2. Cloudflare Access: add a **Bypass → Everyone** application for `<your-domain>/api/whoop/webhook`.
+   Whoop can't log in, so the Worker checks Whoop's `X-WHOOP-Signature` instead. The other
+   `/api/whoop/*` routes stay behind Access.
+3. Set the secrets (for a second instance, add `--env <name>`; it needs its own Whoop app, because a
+   Whoop app has one webhook URL):
+   ```sh
+   npx wrangler secret put WHOOP_CLIENT_ID
+   npx wrangler secret put WHOOP_CLIENT_SECRET
+   openssl rand -base64 32 | npx wrangler secret put WHOOP_TOKEN_KEY   # encrypts the stored tokens
+   ```
+4. In the app: Settings → *Whoop sync* → **Connect Whoop**. The first sync fills in everything since
+   your newest imported Whoop row.
+
+How it stays current:
+- `workout.updated` / `workout.deleted` webhooks update a workout a few minutes after Whoop scores it.
+- `recovery.updated` (each morning) pulls the last few cycles. Only finished cycles are stored, and
+  their energy becomes that day's calories burned (`daily_energy`).
+- The daily cron re-syncs from just before the newest stored row (at least 3 days), so missed
+  webhooks or a broken connection are filled in. Settings shows the last sync and any error.
+
+With no `WHOOP_*` secrets the card is hidden and nothing runs.
+
 ## Cron (UTC)
 
-- `0 9 * * *`: daily adaptive-target recompute.
+- `0 9 * * *`: Whoop catch-up sync (if connected), then the daily adaptive-target recompute.
 - `15 9 * * *`: delete R2 photos older than 30 days.
 
 ## Project layout
