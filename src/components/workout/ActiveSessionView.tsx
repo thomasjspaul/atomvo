@@ -3,6 +3,7 @@ import type { WorkoutSessionDetail } from "../../types";
 import { Button } from "../ui";
 import { ExerciseCard } from "./ExerciseCard";
 import { ExerciseSearchSheet } from "./ExerciseSearchSheet";
+import { LegDayCardioFlag, isLegTargets } from "./CardioCard";
 import {
   useAddSessionExercise,
   useDeleteWorkout,
@@ -115,6 +116,13 @@ export function ActiveSessionView({
           className="bg-transparent text-right outline-none"
         />
       </label>
+
+      {!backdated &&
+        session.exercises.some(
+          (ex) =>
+            isLegTargets(ex.slot?.targets) ||
+            isLegTargets(ex.primary_muscle ? [ex.primary_muscle] : []),
+        ) && <LegDayCardioFlag />}
 
       {session.exercises.map((ex, i) => (
         <ExerciseCard

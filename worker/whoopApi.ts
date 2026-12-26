@@ -437,8 +437,12 @@ function localStamp(iso: string, off: string | undefined): string {
 
 const tzLabel = (off: string | undefined) => `UTC${off && /^[+-]\d{2}:\d{2}$/.test(off) ? off : "+00:00"}`;
 
+/** API sport names whose CSV export name differs. */
+const SPORT_ALIASES: Record<string, string> = { "hiking-rucking": "Hiking" };
+
 /** "functional-fitness" → "Functional Fitness" (the CSV's style). */
 const activityName = (s: string | undefined) =>
+  (s && SPORT_ALIASES[s]) ??
   (s ?? "Activity")
     .replace(/[-_]+/g, " ")
     .replace(/\s+/g, " ")

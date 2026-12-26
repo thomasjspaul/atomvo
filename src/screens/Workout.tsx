@@ -13,10 +13,15 @@ import {
 import { ActiveSessionView } from "../components/workout/ActiveSessionView";
 import { WorkoutSessionView } from "../components/workout/WorkoutSessionView";
 import { EditSessionView } from "../components/workout/EditSessionView";
+import { CardioCard, LegDayCardioFlag, isLegTargets } from "../components/workout/CardioCard";
 import { calendarDate } from "../lib/format";
 import { todayISO } from "../lib/day";
 import { groupTemplateItems } from "../lib/workout";
-import type { WorkoutTemplateItem } from "../types";
+import type { WorkoutTemplate, WorkoutTemplateItem } from "../types";
+
+/** A baseline that trains legs: a quad/hamstring/glute slot, or "Lower"/"Leg" in its name. */
+const isLegBaseline = (t: WorkoutTemplate) =>
+  /\b(lower|legs?)\b/i.test(t.name) || t.items.some((it) => isLegTargets(it.slot?.targets));
 
 /** "4 exercises · 2 muscle slots" — alternatives don't count as extra exercises. */
 function slotCountLabel(items: WorkoutTemplateItem[]): string {
@@ -105,8 +110,9 @@ function StartView({ imperial }: { imperial: boolean }) {
             {templates.data!.templates.map((t) => (
               <div
                 key={t.id}
-                className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3"
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3"
               >
+              <div className="flex items-center justify-between">
                 <div className="min-w-0">
                   <div className="text-sm font-medium">{t.name}</div>
                   <div className="text-[11px] text-[var(--text-dim)]">
@@ -123,10 +129,18 @@ function StartView({ imperial }: { imperial: boolean }) {
                   Start
                 </Button>
               </div>
+              {isLegBaseline(t) && tracking_date === today && (
+                <div className="mt-2">
+                  <LegDayCardioFlag compact />
+                </div>
+              )}
+              </div>
             ))}
           </div>
         </div>
       )}
+
+      <CardioCard />
 
       <div>
         <div className="mb-2 text-xs font-semibold uppercase text-[var(--text-dim)]">

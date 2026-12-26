@@ -31,6 +31,7 @@ import type {
   WeightsResponse,
   WhoopImportResult,
   WhoopStatus,
+  CardioSummary,
   WorkoutHistoryResponse,
   WorkoutSessionDetail,
   WorkoutTemplate,
@@ -233,13 +234,21 @@ export function useWhoopStatus() {
   });
 }
 
+export function useCardio() {
+  return useQuery({
+    queryKey: ["cardio"],
+    queryFn: () => api.get<CardioSummary>("/api/whoop/cardio"),
+    staleTime: 5 * 60_000,
+  });
+}
+
 export function useWhoopSync() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () =>
       api.post<{ from: string; workouts: number; cycles: number }>("/api/whoop/sync"),
     onSettled: () => {
-      for (const k of ["whoop-status", "day", "stats", "insights"]) {
+      for (const k of ["whoop-status", "day", "stats", "insights", "cardio"]) {
         qc.invalidateQueries({ queryKey: [k] });
       }
     },
@@ -263,7 +272,7 @@ export function useWhoopAutoSync() {
           if (!r.started) return;
           clearTimeout(timer);
           timer = setTimeout(() => {
-            for (const k of ["whoop-status", "day", "stats", "insights"]) {
+            for (const k of ["whoop-status", "day", "stats", "insights", "cardio"]) {
               qc.invalidateQueries({ queryKey: [k] });
             }
           }, 20_000);

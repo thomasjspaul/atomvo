@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { AppContext } from "../env";
 import type { WhoopStatus } from "../../shared/types";
 import { nowIso } from "../db";
+import { cardioSummary } from "../cardio";
 import {
   authorizeUrl,
   claimTouchSync,
@@ -40,6 +41,9 @@ whoop.get("/status", async (c) => {
   };
   return c.json(body);
 });
+
+// Cardio summary for the Gym tab (works from CSV imports too, no connection needed).
+whoop.get("/cardio", async (c) => c.json(await cardioSummary(c.env)));
 
 // Browser navigation: send the user to Whoop's sign-in.
 whoop.get("/connect", async (c) => {

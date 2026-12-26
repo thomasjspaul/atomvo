@@ -323,6 +323,40 @@ export interface WyzeImportResult {
   latest: { measured_at: string; weight_kg: number | null; body_fat_pct: number | null } | null;
 }
 
+/** One Whoop workout in the cardio summary. */
+export interface CardioSession {
+  date: string; // tracking date
+  started_at: string; // ISO
+  ended_at: string; // ISO
+  activity: string;
+  kind: "cardio" | "lifting" | "other";
+  minutes: number;
+  strain: number | null;
+  hard_minutes: number; // heart-rate zones 4–5
+  kcal: number | null;
+  hard: boolean; // strain >= 12 or 10+ min in zones 4–5 (cardio only)
+}
+
+export interface CardioWeek {
+  week_start: string; // Monday, tracking date
+  cardio_minutes: number;
+  cardio_sessions: number;
+  hard_minutes: number;
+  avg_strain: number | null; // cardio sessions
+  other_minutes: number; // chores, yoga, unnamed activity
+  lifting_sessions: number;
+  lifting_avg_strain: number | null;
+}
+
+/** GET /api/whoop/cardio */
+export interface CardioSummary {
+  today: string;
+  weeks: CardioWeek[]; // oldest first; the last is the current week
+  recent: CardioSession[]; // newest first, cardio only
+  last_hard: CardioSession | null; // most recent hard cardio session in the last 48 h
+  has_data: boolean;
+}
+
 /** GET /api/whoop/status */
 export interface WhoopStatus {
   configured: boolean; // the WHOOP_* secrets are set
