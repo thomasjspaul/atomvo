@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { WorkoutExercise } from "../../types";
 import { SetEditor } from "./SetEditor";
 import { LastTimePanel } from "./LastTimePanel";
+import { TodaysAimPanel } from "./TodaysAimPanel";
 import { AlternativesSheet } from "./AlternativesSheet";
 import { SlotExerciseSheet } from "./SlotExerciseSheet";
 import { calendarDate } from "../../lib/format";
@@ -198,6 +199,9 @@ export function ExerciseCard({
       ) : (
         <>
           <div className="mt-2">
+            <TodaysAimPanel exercise={exercise} imperial={imperial} />
+          </div>
+          <div className="mt-1.5">
             <LastTimePanel last={exercise.last} imperial={imperial} onCopy={copyLast} />
           </div>
 
