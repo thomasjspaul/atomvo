@@ -1,9 +1,10 @@
-import { createContext, lazy, Suspense, useContext, useState, type ReactNode } from "react";
-import { Route, Routes, useNavigate } from "react-router";
+import { createContext, lazy, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
+import { Navigate, Route, Routes, useNavigate } from "react-router";
 import { BottomNav } from "./components/BottomNav";
 import { LogMealSheet } from "./screens/LogMeal";
 import { Today } from "./screens/Today";
-import { useWhoopAutoSync } from "./lib/queries";
+import { useSettings, useWhoopAutoSync } from "./lib/queries";
+import { rememberedStartPage, rememberStartPage, startPath } from "./lib/startPage";
 
 const History = lazy(() => import("./screens/History").then((m) => ({ default: m.History })));
 const Workout = lazy(() => import("./screens/Workout").then((m) => ({ default: m.Workout })));
@@ -21,6 +22,10 @@ export function App() {
   const [logOpen, setLogOpen] = useState(false);
   const navigate = useNavigate();
   useWhoopAutoSync();
+  const startPage = useSettings().data?.settings.start_page;
+  useEffect(() => {
+    if (startPage) rememberStartPage(startPage);
+  }, [startPage]);
 
   return (
     <LogSheetContext.Provider value={{ open: () => setLogOpen(true) }}>
@@ -28,7 +33,8 @@ export function App() {
         <main className="px-4 pt-safe pb-[calc(9.5rem+env(safe-area-inset-bottom))]">
           <Suspense fallback={<div className="py-16 text-center text-sm text-[var(--text-dim)]">Loading…</div>}>
             <Routes>
-              <Route path="/" element={<Today />} />
+              <Route path="/" element={<StartRedirect />} />
+              <Route path="/food" element={<Today />} />
               <Route path="/history" element={<History />} />
               <Route path="/workout" element={<Workout />} />
               <Route path="/progress" element={<Progress />} />
@@ -59,6 +65,16 @@ export function App() {
       </div>
     </LogSheetContext.Provider>
   );
+}
+
+/** "/" (where the installed app opens) → the opening page picked in Settings. */
+function StartRedirect() {
+  const settings = useSettings();
+  const page =
+    rememberedStartPage() ??
+    settings.data?.settings.start_page ??
+    (settings.isError ? "food" : null);
+  return page ? <Navigate to={startPath(page)} replace /> : null;
 }
 
 export function Screen({ title, children }: { title: string; children: ReactNode }) {

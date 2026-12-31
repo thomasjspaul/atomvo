@@ -22,7 +22,15 @@ import {
   sessionSummaries,
 } from "../gym";
 import { buildGymReport, renderReportHtml } from "../gymReport";
-import { MUSCLES } from "../ai";
+import {
+  getKeyLifts,
+  muscleBalance,
+  muscleProgress,
+  rangeDays,
+  strengthPoints,
+  windowStart,
+} from "../gymStats";
+import { coachSets } from "../setCoach";
 import { sheetXlsx } from "../xlsx";
 import { toCsv } from "../csv";
 
@@ -40,6 +48,9 @@ function parseWeightKg(b: Record<string, unknown>, units: string): number | null
   if (disp == null || disp <= 0) return null;
   return units === "imperial" ? lbToKg(disp) : disp;
 }
+
+/** A workout's own units; null = follow Settings. */
+const parseUnits = (v: unknown) => (v === "metric" || v === "imperial" ? v : null);
 
 function clampRpe(v: number | null): number | null {
   if (v == null) return null;
@@ -92,13 +103,18 @@ workouts.post("/", async (c) => {
   const id = genId();
   const gymId = b.gym_id ? String(b.gym_id) : null;
   const templateId = b.template_id ? String(b.template_id) : null;
+  const template = templateId
+    ? await c.env.DB.prepare("SELECT name FROM workout_templates WHERE id = ?")
+        .bind(templateId)
+        .first<{ name: string }>()
+    : null;
   const today = trackingDate(new Date(now), effectiveTimezone(c.env, s), rolloverHour(c.env, s));
   // Logging a past workout: the session belongs to that day, not today.
   const date = parseTrackingDate(b.tracking_date, today) ?? today;
   await c.env.DB.prepare(
     `INSERT INTO workout_sessions
-       (id, started_at, tracking_date, status, gym_id, template_id, title, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?)`,
+       (id, started_at, tracking_date, status, gym_id, template_id, template_name, units, title, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
   )
     .bind(
       id,
@@ -107,6 +123,8 @@ workouts.post("/", async (c) => {
       "active",
       gymId,
       templateId,
+      template?.name ?? null,
+      parseUnits(b.units),
       b.title ? String(b.title) : null,
       now,
       now,
@@ -204,62 +222,21 @@ workouts.get("/progress", async (c) => {
   });
 });
 
-// GET /api/workouts/strength?range=30|90|180|365|all — best estimated 1RM (Epley) per
-// exercise per day, for the strength-vs-body-weight index. Sets over 12 reps are left out
-// (the estimate gets unreliable), as are warm-ups and bodyweight sets. e1rm_rpe_kg adds
-// reps in reserve from RPE; the client fills sessions without it from the lift's usual effort.
-const STRENGTH_RANGE_DAYS: Record<string, number> = { "30": 30, "90": 90, "180": 180, "365": 365, all: 3650 };
+// GET /api/workouts/strength?range=30|90|180|365|all — see strengthPoints.
 workouts.get("/strength", async (c) => {
-  const days = STRENGTH_RANGE_DAYS[String(c.req.query("range") || "180")] ?? 180;
-  const s = await getSettings(c.env);
-  const start = addDays(
-    todayTrackingDate(effectiveTimezone(c.env, s), rolloverHour(c.env, s)),
-    -(days - 1),
-  );
-  const rows = await c.env.DB.prepare(
-    `SELECT st.norm_name AS norm_name, s.tracking_date AS date,
-            MAX(st.weight_kg * (1 + st.reps / 30.0)) AS e1rm,
-            -- RPE-adjusted: reps left in the tank (10 - RPE) count as extra reps.
-            -- RPE under 6 is too rough to use.
-            MAX(CASE WHEN st.rpe BETWEEN 6 AND 10
-                     THEN st.weight_kg * (1 + (st.reps + 10 - st.rpe) / 30.0) END) AS e1rm_rpe
-       FROM workout_sets st
-       JOIN workout_sessions s ON s.id = st.session_id AND s.status = 'finished'
-      WHERE s.tracking_date >= ? AND st.is_warmup = 0
-        AND st.weight_kg > 0 AND st.reps BETWEEN 1 AND 12
-      GROUP BY st.norm_name, s.tracking_date
-      ORDER BY s.tracking_date`,
-  )
-    .bind(start)
-    .all<{ norm_name: string; date: string; e1rm: number; e1rm_rpe: number | null }>();
-  return c.json({
-    points: rows.results.map((r) => ({
-      norm_name: r.norm_name,
-      date: r.date,
-      e1rm_kg: round1(Number(r.e1rm)),
-      // Only when the RPE-rated sets cover the session's heaviest effort; a rated
-      // back-off set alone doesn't speak for an unrated top set.
-      e1rm_rpe_kg:
-        r.e1rm_rpe != null && Number(r.e1rm_rpe) >= Number(r.e1rm) ? round1(Number(r.e1rm_rpe)) : null,
-    })),
-  });
+  const start = await windowStart(c.env, rangeDays(c.req.query("range")));
+  return c.json({ points: await strengthPoints(c.env, start) });
+});
+
+// GET /api/workouts/muscle-progress?range= — strength points + daily working sets per muscle.
+workouts.get("/muscle-progress", async (c) => {
+  const start = await windowStart(c.env, rangeDays(c.req.query("range")));
+  return c.json(await muscleProgress(c.env, start));
 });
 
 // GET/PUT /api/workouts/key-lifts — the lifts the strength index uses.
 // { lifts: string[] | null } (normalized names); null = every lift.
-workouts.get("/key-lifts", async (c) => {
-  const r = await c.env.DB.prepare("SELECT key_lifts FROM settings WHERE id = 1").first<{
-    key_lifts: string | null;
-  }>();
-  let lifts: string[] | null = null;
-  try {
-    const v = r?.key_lifts ? JSON.parse(r.key_lifts) : null;
-    if (Array.isArray(v)) lifts = v.map(String);
-  } catch {
-    /* bad JSON = every lift */
-  }
-  return c.json({ lifts });
-});
+workouts.get("/key-lifts", async (c) => c.json({ lifts: await getKeyLifts(c.env) }));
 
 workouts.put("/key-lifts", async (c) => {
   const b = await c.req.json<{ lifts?: unknown }>().catch(() => ({}) as { lifts?: unknown });
@@ -272,40 +249,10 @@ workouts.put("/key-lifts", async (c) => {
   return c.json({ lifts });
 });
 
-// GET /api/workouts/muscle-balance?days=30 — exercises + working sets per
-// primary muscle across finished sessions, so neglected groups stand out.
+// GET /api/workouts/muscle-balance?days=30
 workouts.get("/muscle-balance", async (c) => {
   const days = Math.min(730, Math.max(7, Number(c.req.query("days") || "30")));
-  const s = await getSettings(c.env);
-  const start = addDays(
-    todayTrackingDate(effectiveTimezone(c.env, s), rolloverHour(c.env, s)),
-    -(days - 1),
-  );
-  const rows = await c.env.DB.prepare(
-    `SELECT COALESCE(ec.primary_muscle, '') AS muscle,
-            COUNT(*) AS exercises,
-            COALESCE(SUM((SELECT COUNT(*) FROM workout_sets st
-                           WHERE st.workout_exercise_id = we.id AND st.is_warmup = 0)), 0) AS sets
-       FROM workout_exercises we
-       JOIN workout_sessions ws ON ws.id = we.session_id AND ws.status = 'finished'
-       LEFT JOIN exercise_catalog ec ON ec.id = we.catalog_id
-      WHERE ws.tracking_date >= ?
-      GROUP BY muscle`,
-  )
-    .bind(start)
-    .all<{ muscle: string; exercises: number; sets: number }>();
-  const by = new Map(rows.results.map((r) => [r.muscle, r]));
-  const get = (m: string) => ({
-    exercises: Number(by.get(m)?.exercises ?? 0),
-    sets: Number(by.get(m)?.sets ?? 0),
-  });
-  return c.json({
-    days,
-    muscles: MUSCLES.filter((m) => m !== "cardio").map((m) => ({ muscle: m, ...get(m) })),
-    cardio: get("cardio"),
-    // Exercises with no known muscle (free text logged before AI enrichment).
-    unclassified: get(""),
-  });
+  return c.json(await muscleBalance(c.env, days));
 });
 
 // GET /api/workouts/export?format=csv|xlsx|html&report=&from=&to=
@@ -370,6 +317,10 @@ workouts.patch("/:id", async (c) => {
   if (b.notes !== undefined) {
     fields.push("notes = ?");
     vals.push(b.notes ? String(b.notes) : null);
+  }
+  if (b.units !== undefined) {
+    fields.push("units = ?");
+    vals.push(parseUnits(b.units));
   }
   if (b.gym_id !== undefined) {
     fields.push("gym_id = ?");
@@ -512,6 +463,20 @@ workouts.post("/:id/exercises/:exId/enrich", async (c) => {
   const s = await getSettings(c.env);
   await enrichSessionExercise(c.env, exId, s.cohere_model);
   return c.json(await sessionDetail(c.env, sessionId));
+});
+
+// POST /api/workouts/:id/exercises/:exId/coach { set_ids? } — what to do on the next set,
+// from the sets done so far. set_ids = the sets to count (the client leaves out one that
+// was only just added and not done yet).
+workouts.post("/:id/exercises/:exId/coach", async (c) => {
+  const b = await c.req.json<{ set_ids?: unknown }>().catch(() => ({}) as { set_ids?: unknown });
+  const res = await coachSets(c.env, {
+    sessionId: c.req.param("id"),
+    exId: c.req.param("exId"),
+    setIds: Array.isArray(b.set_ids) ? b.set_ids.map(String) : null,
+  });
+  if (!res) return c.json({ error: "Log a set with reps first." }, 400);
+  return c.json(res);
 });
 
 // PATCH /api/workouts/:id/exercises/:exId

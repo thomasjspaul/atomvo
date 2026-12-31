@@ -1,7 +1,7 @@
 import { NavLink } from "react-router";
 
 const items = [
-  { to: "/", label: "Today", glyph: "◎" },
+  { to: "/food", label: "Food", glyph: "🍽" },
   { to: "/workout", label: "Gym", glyph: "🏋" },
   { to: "/favourites", label: "Favourites", glyph: "★" },
   { to: "/progress", label: "Progress", glyph: "📈" },
@@ -17,7 +17,6 @@ export function BottomNav() {
           <NavLink
             key={it.to}
             to={it.to}
-            end={it.to === "/"}
             className={({ isActive }) =>
               `flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] ${
                 isActive ? "text-[var(--pro)]" : "text-[var(--text-dim)]"

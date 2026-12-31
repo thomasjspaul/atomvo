@@ -152,7 +152,11 @@ export interface Settings {
   bmr_kcal: number | null; // resting BMR — entered or synced; calorie target = this + surplus_kcal
   bmr_mode: "manual" | "calculated" | "synced"; // which BMR source the calculated target uses
   current_gym_id: string | null; // scalar pointer into the gyms table; null = none picked
+  start_page: StartPage; // which tab "/" opens
 }
+
+export const START_PAGES = ["food", "gym", "favourites", "progress", "memory"] as const;
+export type StartPage = (typeof START_PAGES)[number];
 
 export interface HydrationEntry {
   id: string;
@@ -263,6 +267,17 @@ export interface LoggedExercise {
   sets: number;
   first_done: string;
   last_done: string;
+  equipment: string | null;
+  muscle: string | null;
+  top_weight_kg: number | null; // heaviest working set
+}
+
+/** Two logged names that look like the same exercise (shared/exerciseDupes.ts). */
+export interface DuplicatePair {
+  a: string; // norm_name
+  b: string;
+  confidence: "same" | "check";
+  reason: string;
 }
 
 /** AI-proposed merge/rename: every `members` norm_name becomes `to_name`. */
@@ -288,6 +303,14 @@ export interface StrengthPoint {
   e1rm_kg: number;
   /** Same, counting reps in reserve from RPE (6–10); null when the top set has no RPE. */
   e1rm_rpe_kg: number | null;
+  /** Primary muscle from the catalog; null when unknown. */
+  muscle: string | null;
+}
+
+/** GET …/muscle-progress — what the per-muscle progress card is built from. */
+export interface MuscleProgressResponse {
+  points: StrengthPoint[];
+  sets: Array<{ date: string; muscle: string; sets: number }>; // working sets per day
 }
 
 export interface InsightsBodyDay {
@@ -518,6 +541,10 @@ export interface WorkoutSession {
   gym_id: string | null;
   gym_name: string | null;
   template_id: string | null;
+  /** Baseline it was started from, as named that day; null = started from scratch. */
+  template_name: string | null;
+  /** Units this workout is logged in; null = the Settings units. */
+  units: "imperial" | "metric" | null;
   title: string | null;
   notes: string | null;
 }
@@ -604,4 +631,46 @@ export interface ExerciseProgressPoint {
   top_est_1rm: number | null;
   volume_kg: number;
   avg_rpe: number | null;
+}
+
+// ---- gym share link --------------------------------------------------
+
+export interface ShareLink {
+  token: string;
+  created_at: string;
+  last_viewed_at: string | null;
+  view_count: number;
+}
+
+/** GET /api/share/:token/workouts — deliberately a subset: no notes, gym or timestamps. */
+export interface SharedWorkoutSummary {
+  id: string;
+  tracking_date: string;
+  title: string | null;
+  template_name: string | null;
+  exercise_count: number;
+  set_count: number;
+}
+
+export interface SharedWorkoutDetail {
+  id: string;
+  tracking_date: string;
+  title: string | null;
+  template_name: string | null;
+  exercises: Array<{
+    id: string;
+    name: string;
+    sets: Array<ExercisePerformedSet & { id: string }>;
+  }>;
+}
+
+// ---- AI set coach ----------------------------------------------------
+
+/** POST /api/workouts/:id/exercises/:exId/coach */
+export interface SetCoachResponse {
+  action: "up" | "hold" | "down" | "done";
+  weight_kg: number | null;
+  reps: string | null;
+  message: string;
+  from_ai: boolean; // false = the rule-based read (AI off or didn't answer)
 }

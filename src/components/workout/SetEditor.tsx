@@ -28,6 +28,8 @@ export function SetEditor({
   }, [set.reps]);
 
   const saveWeight = () => {
+    // Untouched: re-saving the rounded display value (50 lb shown as 22.7 kg) would drift it.
+    if (weight === weightToInput(set.weight_kg, imperial)) return;
     const kg = inputToKg(weight, imperial);
     if (kg === set.weight_kg || (kg == null && set.weight_kg == null)) return;
     patch.mutate({ sessionId, setId: set.id, weight_kg: kg });

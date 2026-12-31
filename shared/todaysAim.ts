@@ -1,5 +1,8 @@
-import type { ExercisePerformedSet } from "../types";
-import { kgToLb, lbToKg } from "./format";
+import type { ExercisePerformedSet } from "./types";
+
+const LB_PER_KG = 2.2046226218;
+const kgToLb = (kg: number) => kg * LB_PER_KG;
+const lbToKg = (lb: number) => lb / LB_PER_KG;
 
 /**
  * "Today's aim" for one exercise, from double progression:
@@ -39,14 +42,32 @@ export function weightStep(kg: number, imperial: boolean): number {
   return kg < 100 ? 2.5 : 5;
 }
 
-/** Round a kg value to the nearest whole step in the user's units (whole lb / 0.5 kg). */
+/** Round a kg value to a loadable step in the user's units: 5 lb, or 0.5–2.5 kg by size. */
 function roundToUnit(kg: number, imperial: boolean): number {
   if (imperial) return lbToKg(Math.round(kgToLb(kg) / 5) * 5);
-  return Math.round(kg * 2) / 2;
+  const step = kg < 10 ? 0.5 : kg < 20 ? 1 : 2.5;
+  return Math.round(kg / step) * step;
 }
 
-const fmt = (kg: number, imperial: boolean) =>
-  imperial ? `${Math.round(kgToLb(kg) * 2) / 2} lb` : `${Math.round(kg * 4) / 4} kg`;
+/**
+ * The nearest weight you can actually load. A weight already on this unit's grid is kept;
+ * one converted from the other unit (50 lb = 22.7 kg) snaps to the nearest 5 lb / 2.5 kg.
+ */
+export function loadable(kg: number, imperial: boolean): number {
+  const v = imperial ? kgToLb(kg) : kg;
+  const grid = 0.5;
+  if (Math.abs(v - Math.round(v / grid) * grid) < 0.03) return kg;
+  const coarse = imperial ? 5 : 2.5;
+  const snapped = Math.round(v / coarse) * coarse || v;
+  return imperial ? lbToKg(snapped) : snapped;
+}
+
+export const fmtWeight = (kg: number, imperial: boolean) => {
+  const v = imperial ? kgToLb(kg) : kg;
+  const quarter = Math.round(v * 4) / 4;
+  return `${Math.abs(quarter - v) < 0.02 ? quarter : Math.round(v * 10) / 10} ${imperial ? "lb" : "kg"}`;
+};
+const fmt = fmtWeight;
 
 const sameWeight = (a: number, b: number) => Math.abs(a - b) < 0.05;
 
@@ -102,7 +123,7 @@ export function todaysAim(
 
     // Every set at the top weight reached the top of the range, not at failure → add weight.
     if (reps.every((r) => r >= hi) && (maxRpe == null || maxRpe <= 9)) {
-      const next = top + weightStep(top, imperial);
+      const next = loadable(top + weightStep(top, imperial), imperial);
       return {
         kind: "add_weight",
         headline: `Add weight: ${fmt(next, imperial)} × ${lo}+`,
@@ -128,13 +149,14 @@ export function todaysAim(
   }
 
   const goal = best + 1;
+  const stay = loadable(top, imperial);
   return {
     kind: "beat_reps",
-    headline: `Stay at ${w}: beat ${repList}`,
+    headline: `Stay at ${fmt(stay, imperial)}: beat ${repList}`,
     detail:
       `Last time: ${w} × ${repList}${rpeText}. One more rep on any set is progress` +
       (range ? `; add weight once every set hits ${range[1]}.` : "."),
-    weight_kg: top,
+    weight_kg: stay,
     reps: goal,
   };
 }
@@ -149,4 +171,91 @@ export function aimMet(aim: TodaysAim, today: ExercisePerformedSet[]): boolean {
       s.reps >= aim.reps! &&
       (aim.weight_kg == null || (s.weight_kg != null && s.weight_kg >= aim.weight_kg - 0.05)),
   );
+}
+
+export type NextSetAction = "up" | "hold" | "down" | "done";
+
+export interface NextSetAdvice {
+  action: NextSetAction;
+  weight_kg: number | null; // null = bodyweight, or nothing left to do
+  reps: string | null; // "8–10"
+  message: string;
+}
+
+/**
+ * What to do on the next set, from the sets done so far today. Instant rule-based read,
+ * shown while the AI coach thinks and used when it can't answer.
+ */
+export function nextSetAdvice(
+  done: ExercisePerformedSet[],
+  targetReps: string | null,
+  targetSets: number | null,
+  imperial: boolean,
+): NextSetAdvice | null {
+  const working = done.filter((s) => !s.is_warmup && s.reps != null && s.reps > 0);
+  const lastSet = working[working.length - 1];
+  if (!lastSet) return null;
+  const [lo, hi] = parseRepRange(targetReps) ?? [8, 12];
+  const range = lo === hi ? `${lo}` : `${lo}–${hi}`;
+  const reps = lastSet.reps!;
+  const rpe = lastSet.rpe;
+  const kg = lastSet.weight_kg;
+
+  if (targetSets != null && working.length >= targetSets) {
+    return {
+      action: "done",
+      weight_kg: null,
+      reps: null,
+      message:
+        `That's your ${targetSets} planned sets. Move on to the next exercise` +
+        (rpe != null && rpe <= 7 ? ", or do one more since that last set had plenty left." : "."),
+    };
+  }
+  if (kg == null) {
+    return {
+      action: "hold",
+      weight_kg: null,
+      reps: range,
+      message:
+        reps >= hi ? "You're at the top of the range. Slow the reps down or hold a weight." : "Same again; try to match your reps.",
+    };
+  }
+  if (reps < lo && (rpe == null || rpe >= 8)) {
+    let lighter = loadable(roundToUnit(kg * 0.92, imperial), imperial);
+    if (lighter >= kg - 0.05) lighter = Math.max(0, kg - weightStep(kg, imperial));
+    if (lighter < 0.1) {
+      return {
+        action: "hold",
+        weight_kg: kg,
+        reps: `${reps}+`,
+        message: "This is about as light as it goes. Rest longer and add a rep when you can.",
+      };
+    }
+    return {
+      action: "down",
+      weight_kg: lighter,
+      reps: range,
+      message: `${reps} reps is under your ${range} range, so go a little lighter to get back into it.`,
+    };
+  }
+  if ((reps >= hi && (rpe == null || rpe <= 8)) || (rpe != null && rpe <= 6 && reps >= lo)) {
+    return {
+      action: "up",
+      weight_kg: loadable(kg + weightStep(kg, imperial), imperial),
+      reps: range,
+      message:
+        reps >= hi
+          ? `${reps} reps${rpe != null ? ` at RPE ${rpe}` : ""} is the top of your range. Go up a step.`
+          : "That set was easy (4+ reps left). Go up a step.",
+    };
+  }
+  return {
+    action: "hold",
+    weight_kg: loadable(kg, imperial),
+    reps: range,
+    message:
+      rpe != null && rpe >= 9.5
+        ? "That was close to failure. Rest 3 minutes and expect a rep or two fewer."
+        : "Right in the range. Same weight, and try to match or beat your reps.",
+  };
 }

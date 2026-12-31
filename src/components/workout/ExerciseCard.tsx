@@ -3,6 +3,7 @@ import type { WorkoutExercise } from "../../types";
 import { SetEditor } from "./SetEditor";
 import { LastTimePanel } from "./LastTimePanel";
 import { TodaysAimPanel } from "./TodaysAimPanel";
+import { CoachPanel } from "./CoachPanel";
 import { AlternativesSheet } from "./AlternativesSheet";
 import { SlotExerciseSheet } from "./SlotExerciseSheet";
 import { calendarDate } from "../../lib/format";
@@ -23,7 +24,10 @@ export function ExerciseCard({
   onMoveUp,
   onMoveDown,
   addedNames = [],
+  coach = false,
 }: {
+  /** Offer between-sets AI coaching (only while the workout is in progress). */
+  coach?: boolean;
   addedNames?: string[];
   sessionId: string;
   exercise: WorkoutExercise;
@@ -218,6 +222,7 @@ export function ExerciseCard({
           >
             ＋ Add set
           </button>
+          {coach && <CoachPanel sessionId={sessionId} exercise={exercise} imperial={imperial} />}
         </>
       )}
 

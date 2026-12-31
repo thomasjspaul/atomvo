@@ -1,5 +1,7 @@
 import { linfit } from "./insights";
-import type { InsightsBodyDay, StrengthPoint } from "../types";
+import { addDaysISO, todayISO } from "./day";
+import { MUSCLE_GROUPS } from "./workout";
+import type { InsightsBodyDay, MuscleProgressResponse, StrengthPoint } from "../types";
 
 const DAY_MS = 86_400_000;
 const dayNum = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / DAY_MS;
@@ -72,10 +74,13 @@ export function rpeCoverage(points: StrengthPoint[]): { rated: number; total: nu
   return { rated: points.filter((p) => p.e1rm_rpe_kg != null).length, total: points.length };
 }
 
+/** The body-composition fields the strength chart needs. */
+export type BodyDay = Pick<InsightsBodyDay, "date" | "weight_kg" | "lean_mass_kg" | "body_fat_pct">;
+
 /** Weekly % change in strength, body weight and lean mass, all from their first week. */
-export function weeklyRows(points: StrengthPoint[], body: InsightsBodyDay[]): WeekRow[] {
+export function weeklyRows(points: StrengthPoint[], body: BodyDay[]): WeekRow[] {
   const idx = strengthIndex(points);
-  const avgBy = (pick: (b: InsightsBodyDay) => number | null) => {
+  const avgBy = (pick: (b: BodyDay) => number | null) => {
     const m = new Map<string, number[]>();
     for (const b of body) {
       const v = pick(b);
@@ -177,3 +182,58 @@ export function liftConsistency(points: StrengthPoint[]): LiftConsistency[] {
 
 /** Lifts done in at least this share of training weeks are highlighted as consistent. */
 export const CONSISTENT_SHARE = 0.5;
+
+export type MuscleRow = {
+  muscle: string;
+  /** Average working sets a week over the last 4 weeks (fewer when the history is shorter). */
+  setsPerWeek: number;
+  /** % strength change along the trend line; null when too few lifts were repeated. */
+  change: number | null;
+  weeks: Array<{ week: string; sets: number; strength: number | null }>;
+  /** Every lift counted, most sessions first; pct is null until there's enough for a trend. */
+  lifts: Array<{ name: string; sessions: number; pct: number | null }>;
+};
+
+/** Per-muscle strength index and weekly sets, in MUSCLE_GROUPS order; untrained groups included. */
+export function muscleRows(data: MuscleProgressResponse, today = todayISO()): MuscleRow[] {
+  const firstDate = [...data.sets.map((s) => s.date), ...data.points.map((p) => p.date)].sort()[0];
+  if (!firstDate) return [];
+  const weeks: string[] = [];
+  for (let w = weekStart(firstDate); w <= today; w = addDaysISO(w, 7)) weeks.push(w);
+
+  // "Last 4 weeks" is a rolling 28 days, so a week that just started doesn't drag it down.
+  const recentFrom = addDaysISO(today, -27);
+  const daysCovered = Math.min(28, dayNum(today) - dayNum(firstDate) + 1);
+  const recentWeeks = Math.max(1, daysCovered / 7);
+
+  return MUSCLE_GROUPS.filter((m) => m !== "cardio").map((muscle) => {
+    const sets = data.sets.filter((s) => s.muscle === muscle);
+    const points = data.points.filter((p) => p.muscle === muscle);
+    const setsBy = new Map<string, number>();
+    for (const s of sets) setsBy.set(weekStart(s.date), (setsBy.get(weekStart(s.date)) ?? 0) + s.sets);
+
+    const idx = strengthIndex(points);
+    // The index holds a starting 0 plus one value per week with a repeated lift.
+    const xy = [...idx].map(([w, y]) => ({ x: dayNum(w), y }));
+    const fit = xy.length >= 3 ? linfit(xy) : null;
+
+    const trends = new Map(liftChanges(points).map((l) => [l.name, l.pct]));
+    const sessions = new Map<string, number>();
+    for (const p of points) sessions.set(p.norm_name, (sessions.get(p.norm_name) ?? 0) + 1);
+
+    return {
+      muscle,
+      setsPerWeek:
+        sets.filter((s) => s.date >= recentFrom).reduce((a, s) => a + s.sets, 0) / recentWeeks,
+      change: fit ? fit.slope * (xy[xy.length - 1].x - xy[0].x) : null,
+      weeks: weeks.map((w) => ({
+        week: w,
+        sets: setsBy.get(w) ?? 0,
+        strength: idx.has(w) ? +idx.get(w)!.toFixed(1) : null,
+      })),
+      lifts: [...sessions]
+        .map(([name, n]) => ({ name, sessions: n, pct: trends.get(name) ?? null }))
+        .sort((a, b) => b.sessions - a.sessions),
+    };
+  });
+}

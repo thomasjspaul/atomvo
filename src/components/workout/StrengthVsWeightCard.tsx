@@ -11,12 +11,13 @@ import {
 } from "recharts";
 import { Button, Card, Sheet, Spinner } from "../ui";
 import {
-  useInsights,
+  useBodyDays,
   useKeyLifts,
   useSetKeyLifts,
   useStrengthPoints,
   type InsightRange,
 } from "../../lib/queries";
+import { useGymSource } from "../../lib/gymSource";
 import {
   CONSISTENT_SHARE,
   liftChanges,
@@ -55,7 +56,8 @@ const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 export function StrengthVsWeightCard() {
   const [range, setRange] = useState<InsightRange>("180");
   const strength = useStrengthPoints(range);
-  const insights = useInsights(range);
+  const bodyDays = useBodyDays(range);
+  const { shared } = useGymSource();
   const keyLifts = useKeyLifts();
   const [picking, setPicking] = useState(false);
 
@@ -71,7 +73,7 @@ export function StrengthVsWeightCard() {
     return allPoints.filter((p) => keep.has(p.norm_name));
   }, [allPoints, chosen]);
   const usedCount = new Set((points ?? []).map((p) => p.norm_name)).size;
-  const body = insights.data?.body;
+  const body = bodyDays.data;
   const rows = useMemo(() => (points && body ? weeklyRows(points, body) : []), [points, body]);
   const lifts = useMemo(() => (points ? liftChanges(points) : []), [points]);
   const rpe = useMemo(() => (points ? rpeCoverage(points) : { rated: 0, total: 0 }), [points]);
@@ -82,7 +84,7 @@ export function StrengthVsWeightCard() {
   const rel = s != null && w != null ? ((1 + s / 100) / (1 + w / 100) - 1) * 100 : null;
   const hasLean = rows.some((r) => r.lean != null);
   const chart = rows.map((r) => ({ ...r, date: fmtDate(r.week) }));
-  const loading = strength.isLoading || insights.isLoading || keyLifts.isLoading;
+  const loading = strength.isLoading || bodyDays.isLoading || keyLifts.isLoading;
   const up = lifts.filter((x) => x.pct > 0).length;
 
   return (
@@ -108,11 +110,13 @@ export function StrengthVsWeightCard() {
         <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-dim)]">
           <span>
             {usedCount} lift{usedCount === 1 ? "" : "s"}
-            {saved ? " you picked" : " — all of them"}
+            {saved ? (shared ? " picked as key lifts" : " you picked") : " — all of them"}
           </span>
-          <button className="shrink-0 underline" onClick={() => setPicking(true)}>
-            Choose lifts
-          </button>
+          {!shared && (
+            <button className="shrink-0 underline" onClick={() => setPicking(true)}>
+              Choose lifts
+            </button>
+          )}
         </div>
       )}
 
@@ -142,8 +146,8 @@ export function StrengthVsWeightCard() {
               </span>
               <span className="text-[var(--text-dim)]">
                 {rel >= 0
-                  ? " — strength is outpacing the scale, so the weight you’re adding is working for you."
-                  : " — the scale is outpacing strength; some of the gain isn’t helping you lift."}
+                  ? " — strength is outpacing the scale."
+                  : " — the scale is outpacing strength."}
               </span>
             </p>
           )}

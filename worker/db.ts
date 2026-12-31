@@ -17,6 +17,7 @@ import type {
   WorkoutTemplate,
   WorkoutTemplateItem,
 } from "../shared/types";
+import { START_PAGES } from "../shared/types";
 import { cleanCriteria, type SlotCriteria } from "../shared/muscles";
 
 export const genId = () => crypto.randomUUID();
@@ -70,6 +71,7 @@ export async function getSettings(env: Env): Promise<Settings> {
     bmr_mode:
       r.bmr_mode === "manual" || r.bmr_mode === "synced" ? r.bmr_mode : "calculated",
     current_gym_id: r.current_gym_id == null ? null : String(r.current_gym_id),
+    start_page: START_PAGES.find((p) => p === r.start_page) ?? "food",
   };
 }
 
@@ -252,6 +254,8 @@ export function rowToWorkoutSession(r: Record<string, unknown>): WorkoutSession 
     gym_id: r.gym_id == null ? null : String(r.gym_id),
     gym_name: r.gym_name == null ? null : String(r.gym_name),
     template_id: r.template_id == null ? null : String(r.template_id),
+    template_name: r.template_name == null ? null : String(r.template_name),
+    units: r.units === "metric" || r.units === "imperial" ? r.units : null,
     title: r.title == null ? null : String(r.title),
     notes: r.notes == null ? null : String(r.notes),
   };

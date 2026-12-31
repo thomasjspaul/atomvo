@@ -84,6 +84,14 @@ data without Access.
 Also add **Bypass → Everyone** applications for `<domain>/pwa` (so the install manifest and
 icons load), and for `<domain>/api/ingest` if you use the Health Connect webhook.
 
+#### Sharing with a trainer
+
+Progress → Gym → **Share with your trainer** creates a read-only link (`<domain>/share/<token>`) to
+your workouts and gym progress. The random token is the only credential, so the page needs one more
+**Bypass → Everyone** application covering `<domain>/share`, `<domain>/api/share` and
+`<domain>/assets` (the built JS and CSS, which contain no data). Everything else stays behind Access.
+Turning the link off in the app makes it stop working straight away.
+
 ### 3a. Deploy from your machine
 
 ```bash

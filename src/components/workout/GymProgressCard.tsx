@@ -18,7 +18,7 @@ import {
   useWorkoutHistory,
   useWorkoutSession,
 } from "../../lib/queries";
-import { displayKgNum, weightUnit } from "../../lib/workout";
+import { basedOn, displayKgNum, weightUnit } from "../../lib/workout";
 import { calendarDate } from "../../lib/format";
 import { todayISO } from "../../lib/day";
 import type { ExerciseProgressRow } from "../../types";
@@ -99,13 +99,14 @@ export function GymProgressCard({ imperial }: { imperial: boolean }) {
               <button
                 key={s.id}
                 onClick={() => setViewingId(s.id)}
-                className="flex w-full items-center justify-between rounded-lg bg-[var(--surface-2)] px-2.5 py-1.5 text-left text-xs"
+                className="flex w-full items-center justify-between gap-2 rounded-lg bg-[var(--surface-2)] px-2.5 py-1.5 text-left text-xs"
               >
-                <span>
+                <span className="min-w-0 text-xs">
                   {calendarDate(s.tracking_date, todayISO())}
+                  {basedOn(s)}
                   {s.title ? ` · ${s.title}` : ""}
                 </span>
-                <span className="text-[var(--text-dim)]">
+                <span className="flex-none text-[11px] text-[var(--text-dim)]">
                   {s.exercise_count} ex · {s.set_count} sets
                 </span>
               </button>

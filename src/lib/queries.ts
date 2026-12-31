@@ -1,6 +1,8 @@
 import { useEffect } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
+import { useGymSource } from "./gymSource";
+import type { BodyDay } from "./strength";
 import type {
   BodyMeasurement,
   ExerciseCleanupSuggestion,
@@ -13,6 +15,13 @@ import type {
   ExerciseCatalogItem,
   ExercisePickGroupsResponse,
   MuscleBalanceResponse,
+  MuscleProgressResponse,
+  DuplicatePair,
+  SetCoachResponse,
+  ShareLink,
+  SharedWorkoutDetail,
+  SharedWorkoutSummary,
+  WorkoutSession,
   ExerciseProgressResponse,
   ExerciseSearchResponse,
   ExerciseSuggestion,
@@ -440,7 +449,12 @@ function useSyncSession() {
 export function useStartWorkout() {
   const invalidate = useInvalidateWorkouts();
   return useMutation({
-    mutationFn: (body?: { gym_id?: string; title?: string; tracking_date?: string }) =>
+    mutationFn: (body?: {
+      gym_id?: string;
+      title?: string;
+      tracking_date?: string;
+      units?: WorkoutSession["units"];
+    }) =>
       api.post<{ session: WorkoutSessionDetail; resumed: boolean }>(
         "/api/workouts",
         body ?? {},
@@ -456,6 +470,45 @@ export function usePatchWorkout() {
       api.patch<WorkoutSessionDetail>(`/api/workouts/${id}`, body),
     onSuccess: invalidate,
   });
+}
+
+/** Switch a workout between lb and kg. Shown at once; the server catches up. */
+export function useSetWorkoutUnits() {
+  const qc = useQueryClient();
+  const sync = useSyncSession();
+  return useMutation({
+    mutationFn: ({ id, units }: { id: string; units: NonNullable<WorkoutSession["units"]> }) =>
+      api.patch<WorkoutSessionDetail>(`/api/workouts/${id}`, { units }),
+    onMutate: ({ id, units }) => {
+      qc.setQueryData<ActiveWorkoutResponse>(["workout", "active"], (old) =>
+        old?.session?.id === id ? { session: { ...old.session, units } } : old,
+      );
+      qc.setQueryData<WorkoutSessionDetail>(["workout", id], (old) => old && { ...old, units });
+    },
+    onSuccess: sync,
+    onError: () => qc.invalidateQueries({ queryKey: ["workout"] }),
+  });
+}
+
+/**
+ * Between-sets AI coaching for one exercise. The answer lives in the query cache, so it's
+ * still there after looking at another page mid-workout.
+ */
+export function useSetCoach(sessionId: string, exId: string) {
+  const qc = useQueryClient();
+  const key = ["set-coach", exId];
+  const saved = useQuery<{ advice: SetCoachResponse; afterSet: number } | null>({
+    queryKey: key,
+    queryFn: () => null,
+    enabled: false,
+    gcTime: 2 * 3_600_000,
+  });
+  const m = useMutation({
+    mutationFn: ({ set_ids }: { set_ids: string[]; afterSet: number }) =>
+      api.post<SetCoachResponse>(`/api/workouts/${sessionId}/exercises/${exId}/coach`, { set_ids }),
+    onSuccess: (advice, { afterSet }) => qc.setQueryData(key, { advice, afterSet }),
+  });
+  return { data: saved.data ?? null, ask: m.mutate, isAsking: m.isPending, error: m.error };
 }
 
 export function useFinishWorkout() {
@@ -598,9 +651,18 @@ export function useExerciseSearch(q: string, days: number) {
 }
 
 export function useMuscleBalance(days: number) {
+  const { base } = useGymSource();
   return useQuery({
-    queryKey: ["workouts", "muscle-balance", days],
-    queryFn: () => api.get<MuscleBalanceResponse>(`/api/workouts/muscle-balance?days=${days}`),
+    queryKey: ["workouts", "muscle-balance", days, base],
+    queryFn: () => api.get<MuscleBalanceResponse>(`${base}/muscle-balance?days=${days}`),
+  });
+}
+
+export function useMuscleProgress(range: InsightRange) {
+  const { base } = useGymSource();
+  return useQuery({
+    queryKey: ["workouts", "muscle-progress", range, base],
+    queryFn: () => api.get<MuscleProgressResponse>(`${base}/muscle-progress?range=${range}`),
   });
 }
 
@@ -662,14 +724,15 @@ export function useStartTemplate() {
   return useMutation({
     mutationFn: ({
       templateId,
-      tracking_date,
+      ...body
     }: {
       templateId: string;
       tracking_date?: string;
+      units?: WorkoutSession["units"];
     }) =>
       api.post<{ session: WorkoutSessionDetail; resumed: boolean }>("/api/workouts", {
         template_id: templateId,
-        tracking_date,
+        ...body,
       }),
     onSuccess: () => {
       invalidate();
@@ -737,16 +800,83 @@ export function useDeleteMeasurement() {
 }
 
 export function useStrengthPoints(range: InsightRange) {
+  const { base } = useGymSource();
   return useQuery({
-    queryKey: ["strength", range],
-    queryFn: () => api.get<{ points: StrengthPoint[] }>(`/api/workouts/strength?range=${range}`),
+    queryKey: ["strength", range, base],
+    queryFn: () => api.get<{ points: StrengthPoint[] }>(`${base}/strength?range=${range}`),
+  });
+}
+
+/** Scale readings for the strength chart. On a share link they're relative, not real weights. */
+export function useBodyDays(range: InsightRange) {
+  const { base, shared } = useGymSource();
+  return useQuery({
+    queryKey: shared ? ["shared-body", range, base] : ["insights", range],
+    queryFn: () =>
+      api.get<{ body: BodyDay[] }>(
+        shared ? `${base}/body?range=${range}` : `/api/insights?range=${range}`,
+      ),
+    select: (d) => d.body,
   });
 }
 
 export function useKeyLifts() {
+  const { base, shared } = useGymSource();
   return useQuery({
-    queryKey: ["key-lifts"],
-    queryFn: () => api.get<{ lifts: string[] | null }>("/api/workouts/key-lifts"),
+    queryKey: shared ? ["key-lifts", base] : ["key-lifts"],
+    queryFn: () => api.get<{ lifts: string[] | null }>(`${base}/key-lifts`),
+  });
+}
+
+// ---- share link: owner side, then what the link's page reads ----
+
+export function useShareLink() {
+  return useQuery({
+    queryKey: ["share-link"],
+    queryFn: () => api.get<{ link: ShareLink | null }>("/api/share-link"),
+  });
+}
+
+export function useCreateShareLink() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<{ link: ShareLink | null }>("/api/share-link"),
+    onSuccess: (d) => qc.setQueryData(["share-link"], d),
+  });
+}
+
+export function useRevokeShareLink() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.del<{ link: null }>("/api/share-link"),
+    onSuccess: (d) => qc.setQueryData(["share-link"], d),
+  });
+}
+
+export function useSharedInfo(token: string) {
+  return useQuery({
+    queryKey: ["shared", token],
+    queryFn: () => api.get<{ units: "imperial" | "metric" }>(`/api/share/${token}`),
+    // Each fetch counts as a visit, so load it once per page open.
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useSharedWorkouts(token: string, limit: number) {
+  return useQuery({
+    queryKey: ["shared", token, "workouts", limit],
+    queryFn: () =>
+      api.get<{ sessions: SharedWorkoutSummary[] }>(`/api/share/${token}/workouts?limit=${limit}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useSharedWorkout(token: string, id: string | null) {
+  return useQuery({
+    queryKey: ["shared", token, "workout", id],
+    queryFn: () => api.get<SharedWorkoutDetail>(`/api/share/${token}/workouts/${id}`),
+    enabled: !!id,
   });
 }
 
@@ -763,7 +893,11 @@ export function useExerciseNames() {
   return useQuery({
     queryKey: ["exercise-names"],
     queryFn: () =>
-      api.get<{ logged: LoggedExercise[]; renames: ExerciseRename[] }>("/api/exercise-names"),
+      api.get<{
+        logged: LoggedExercise[];
+        duplicates: DuplicatePair[];
+        renames: ExerciseRename[];
+      }>("/api/exercise-names"),
   });
 }
 
@@ -796,12 +930,27 @@ function invalidateExerciseData(qc: ReturnType<typeof useQueryClient>) {
 export function useApplyExerciseRename() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { from: string[]; to_name: string; catalog_id?: string | null }) =>
+    mutationFn: (body: {
+      from: string[];
+      to_name: string;
+      catalog_id?: string | null;
+      retire?: boolean;
+    }) =>
       api.post<{ id: string; to_name: string; exercises: number; sets: number }>(
         "/api/exercise-names/apply",
         body,
       ),
     onSuccess: () => invalidateExerciseData(qc),
+  });
+}
+
+/** Mark a suggested duplicate pair as two different exercises. */
+export function useMarkDistinct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { a: string; b: string }) =>
+      api.post<{ ok: true }>("/api/exercise-names/distinct", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["exercise-names"] }),
   });
 }
 

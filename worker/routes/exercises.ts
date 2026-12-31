@@ -34,7 +34,7 @@ async function catalogSearch(
   const rows = await env.DB.prepare(
     `SELECT id, canonical_name, norm_name, primary_muscle, equipment
        FROM exercise_catalog
-      WHERE norm_name LIKE ? OR aliases_json LIKE ?
+      WHERE merged_into IS NULL AND (norm_name LIKE ? OR aliases_json LIKE ?)
       ORDER BY
         CASE
           WHEN norm_name = ? THEN 0
@@ -69,8 +69,10 @@ async function resolveAiSuggestions(
   const byNorm = new Map<string, Record<string, unknown>>();
   if (norms.length) {
     const rows = await env.DB.prepare(
-      `SELECT id, canonical_name, norm_name, primary_muscle, equipment
-         FROM exercise_catalog WHERE norm_name IN (${norms.map(() => "?").join(",")})`,
+      `SELECT k.id, k.canonical_name, ec.norm_name, k.primary_muscle, k.equipment
+         FROM exercise_catalog ec
+         JOIN exercise_catalog k ON k.id = COALESCE(ec.merged_into, ec.id)
+        WHERE ec.norm_name IN (${norms.map(() => "?").join(",")})`,
     )
       .bind(...norms)
       .all<Record<string, unknown>>();
@@ -316,16 +318,22 @@ exercises.get("/catalog", async (c) => {
   const rows = await c.env.DB.prepare(
     `SELECT ec.id, ec.canonical_name, ec.norm_name, ec.aliases_json,
             ec.primary_muscle, ec.equipment, ec.is_seed, ec.targets_json, ec.movement,
+            -- Old names of duplicates merged into this one, so searching them still works.
+            (SELECT json_group_array(m.norm_name) FROM exercise_catalog m
+              WHERE m.merged_into = ec.id) AS merged_names,
             (SELECT MAX(s.tracking_date) FROM workout_exercises we
                JOIN workout_sessions s ON s.id = we.session_id
               WHERE we.catalog_id = ec.id) AS last_done
-       FROM exercise_catalog ec`,
+       FROM exercise_catalog ec
+      WHERE ec.merged_into IS NULL`,
   ).all<Record<string, unknown>>();
   const exercises: ExerciseCatalogItem[] = rows.results.map((r) => ({
     id: String(r.id),
     name: String(r.canonical_name),
     norm: String(r.norm_name),
-    aliases: jsonStringArray(r.aliases_json).map(normalizeExerciseName),
+    aliases: [...jsonStringArray(r.aliases_json), ...jsonStringArray(r.merged_names)].map(
+      normalizeExerciseName,
+    ),
     muscle: r.primary_muscle == null ? null : String(r.primary_muscle),
     equipment: r.equipment == null ? null : String(r.equipment),
     seed: Number(r.is_seed) === 1,
@@ -373,7 +381,7 @@ exercises.get("/by-muscle", async (c) => {
                JOIN workout_sessions s ON s.id = we.session_id
               WHERE we.catalog_id = ec.id) AS last_done
        FROM exercise_catalog ec
-      WHERE ec.primary_muscle = ?
+      WHERE ec.primary_muscle = ? AND ec.merged_into IS NULL
       ORDER BY last_done IS NULL, last_done DESC, ec.is_seed DESC, length(ec.canonical_name)
       LIMIT 30`,
   )
@@ -449,7 +457,11 @@ exercises.post("/", async (c) => {
   const norm = normalizeExerciseName(canonical);
   if (!norm) return c.json({ error: "canonical_name required" }, 400);
 
-  const existing = await c.env.DB.prepare("SELECT * FROM exercise_catalog WHERE norm_name = ?")
+  const existing = await c.env.DB.prepare(
+    `SELECT k.* FROM exercise_catalog ec
+       JOIN exercise_catalog k ON k.id = COALESCE(ec.merged_into, ec.id)
+      WHERE ec.norm_name = ?`,
+  )
     .bind(norm)
     .first<Record<string, unknown>>();
   if (existing) return c.json(rowToExerciseCatalogEntry(existing, []));

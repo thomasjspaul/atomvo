@@ -17,6 +17,8 @@ import { kgToLb } from "../lib/format";
 import { LaggedScatter } from "../components/insights/LaggedScatter";
 import { CarbsVsStrain } from "../components/insights/CarbsVsStrain";
 import { GymProgressCard } from "../components/workout/GymProgressCard";
+import { MuscleProgressCard } from "../components/workout/MuscleProgressCard";
+import { ShareCard } from "../components/workout/ShareCard";
 import { MuscleBalanceCard } from "../components/workout/MuscleBalanceCard";
 import { StrengthVsWeightCard } from "../components/workout/StrengthVsWeightCard";
 import { ExerciseNamesCard } from "../components/workout/ExerciseNamesCard";
@@ -114,9 +116,11 @@ export function Progress() {
       {tab === "gym" && (
         <div className="space-y-4">
           <StrengthVsWeightCard />
+          <MuscleProgressCard />
           <MuscleBalanceCard />
           <GymProgressCard imperial={imperial} />
-          <ExerciseNamesCard />
+          <ExerciseNamesCard imperial={imperial} />
+          <ShareCard />
         </div>
       )}
 

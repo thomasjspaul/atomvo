@@ -12,6 +12,8 @@ import {
 } from "../lib/queries";
 import { ActiveSessionView } from "../components/workout/ActiveSessionView";
 import { WorkoutSessionView } from "../components/workout/WorkoutSessionView";
+import { UnitToggle } from "../components/workout/UnitToggle";
+import { WorkoutRow } from "../components/workout/WorkoutRow";
 import { EditSessionView } from "../components/workout/EditSessionView";
 import { CardioCard, LegDayCardioFlag, isLegTargets } from "../components/workout/CardioCard";
 import { calendarDate } from "../lib/format";
@@ -72,6 +74,9 @@ function StartView({ imperial }: { imperial: boolean }) {
   // Defaults to today; pick an earlier day to log a workout after the fact.
   const [date, setDate] = useState(today);
   const tracking_date = date && date <= today ? date : today;
+  // Starts on the Settings units; switch when today's gym uses the other one.
+  const [picked, setPicked] = useState<"imperial" | "metric" | null>(null);
+  const units = picked ?? (imperial ? "imperial" : "metric");
 
   return (
     <div className="space-y-4">
@@ -86,10 +91,14 @@ function StartView({ imperial }: { imperial: boolean }) {
             className="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-right outline-none"
           />
         </label>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs font-medium text-[var(--text-dim)]">Weights in</span>
+          <UnitToggle units={units} onChange={setPicked} />
+        </div>
         <Button
           className="w-full"
           disabled={start.isPending}
-          onClick={() => start.mutate({ tracking_date })}
+          onClick={() => start.mutate({ tracking_date, units })}
         >
           {start.isPending ? (
             <Spinner />
@@ -123,7 +132,7 @@ function StartView({ imperial }: { imperial: boolean }) {
                   variant="subtle"
                   disabled={startTemplate.isPending}
                   onClick={() =>
-                    startTemplate.mutate({ templateId: t.id, tracking_date })
+                    startTemplate.mutate({ templateId: t.id, tracking_date, units })
                   }
                 >
                   Start
@@ -149,21 +158,7 @@ function StartView({ imperial }: { imperial: boolean }) {
         {history.data?.sessions.length ? (
           <div className="space-y-2">
             {history.data.sessions.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => setViewingId(s.id)}
-                className="flex w-full items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left"
-              >
-                <div className="min-w-0">
-                  <div className="text-sm font-medium">{s.title || "Workout"}</div>
-                  <div className="text-[11px] text-[var(--text-dim)]">
-                    {calendarDate(s.tracking_date, todayISO())}
-                  </div>
-                </div>
-                <span className="text-[11px] text-[var(--text-dim)]">
-                  {s.exercise_count} ex · {s.set_count} sets
-                </span>
-              </button>
+              <WorkoutRow key={s.id} session={s} onOpen={() => setViewingId(s.id)} />
             ))}
           </div>
         ) : (

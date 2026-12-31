@@ -84,47 +84,36 @@ export async function resolveExercise(
 ): Promise<ResolvedExercise> {
   const typed = String(rawName ?? "").trim();
 
-  if (catalogId) {
+  // COALESCE follows a merged duplicate to the entry that replaced it (merges are always
+  // one hop: see exercise-names/apply).
+  const find = async (where: string, value: string): Promise<ResolvedExercise | null> => {
     const row = await env.DB.prepare(
-      "SELECT id, canonical_name, norm_name FROM exercise_catalog WHERE id = ?",
+      `SELECT k.id, k.canonical_name, k.norm_name
+         FROM exercise_catalog ec
+         JOIN exercise_catalog k ON k.id = COALESCE(ec.merged_into, ec.id)
+        WHERE ${where} LIMIT 1`,
     )
-      .bind(catalogId)
+      .bind(value)
       .first<Record<string, unknown>>();
-    if (row) {
-      return {
-        catalog_id: String(row.id),
-        name: String(row.canonical_name),
-        norm_name: String(row.norm_name),
-      };
-    }
+    return row
+      ? {
+          catalog_id: String(row.id),
+          name: String(row.canonical_name),
+          norm_name: String(row.norm_name),
+        }
+      : null;
+  };
+
+  if (catalogId) {
+    const byId = await find("ec.id = ?", catalogId);
+    if (byId) return byId;
   }
 
   const norm = normalizeExerciseName(typed);
   if (norm) {
-    const exact = await env.DB.prepare(
-      "SELECT id, canonical_name, norm_name FROM exercise_catalog WHERE norm_name = ? LIMIT 1",
-    )
-      .bind(norm)
-      .first<Record<string, unknown>>();
-    if (exact) {
-      return {
-        catalog_id: String(exact.id),
-        name: String(exact.canonical_name),
-        norm_name: String(exact.norm_name),
-      };
-    }
-    const alias = await env.DB.prepare(
-      "SELECT id, canonical_name, norm_name FROM exercise_catalog WHERE aliases_json LIKE ? LIMIT 1",
-    )
-      .bind(`%"${norm}"%`)
-      .first<Record<string, unknown>>();
-    if (alias) {
-      return {
-        catalog_id: String(alias.id),
-        name: String(alias.canonical_name),
-        norm_name: String(alias.norm_name),
-      };
-    }
+    const hit =
+      (await find("ec.norm_name = ?", norm)) ?? (await find("ec.aliases_json LIKE ?", `%"${norm}"%`));
+    if (hit) return hit;
   }
 
   return { catalog_id: null, name: typed || "Exercise", norm_name: norm || "exercise" };
@@ -246,7 +235,8 @@ async function catalogExtras(env: Env, catalogId: string | null): Promise<Catalo
   if (altIds.length) {
     const alts = await env.DB.prepare(
       `SELECT id, canonical_name, primary_muscle, equipment
-         FROM exercise_catalog WHERE id IN (${altIds.map(() => "?").join(",")})`,
+         FROM exercise_catalog
+        WHERE merged_into IS NULL AND id IN (${altIds.map(() => "?").join(",")})`,
     )
       .bind(...altIds)
       .all<Record<string, unknown>>();
@@ -261,7 +251,7 @@ async function catalogExtras(env: Env, catalogId: string | null): Promise<Catalo
     const more = await env.DB.prepare(
       `SELECT id, canonical_name, primary_muscle, equipment
          FROM exercise_catalog
-        WHERE primary_muscle = ? AND id NOT IN (${skip.map(() => "?").join(",")})
+        WHERE primary_muscle = ? AND merged_into IS NULL AND id NOT IN (${skip.map(() => "?").join(",")})
         ORDER BY is_seed DESC, length(canonical_name)
         LIMIT ?`,
     )

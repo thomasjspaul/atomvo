@@ -3,9 +3,11 @@ import { Button, Card, Sheet, Spinner, TextInput } from "../ui";
 import {
   useApplyExerciseRename,
   useExerciseNames,
+  useMarkDistinct,
   useSuggestExerciseNames,
   useUndoExerciseRename,
 } from "../../lib/queries";
+import { displayKg, weightUnit } from "../../lib/workout";
 import type { ExerciseCleanupSuggestion, LoggedExercise } from "../../types";
 
 const fmtDate = (iso: string) =>
@@ -16,10 +18,11 @@ const fmtDate = (iso: string) =>
   });
 
 /** Entry point on the Gym tab: how many names are logged, and the clean-up sheet. */
-export function ExerciseNamesCard() {
+export function ExerciseNamesCard({ imperial }: { imperial: boolean }) {
   const q = useExerciseNames();
   const [open, setOpen] = useState(false);
   const n = q.data?.logged.length ?? 0;
+  const dupes = q.data?.duplicates.length ?? 0;
 
   return (
     <Card className="flex items-center justify-between gap-3">
@@ -29,20 +32,27 @@ export function ExerciseNamesCard() {
           {q.isLoading ? "…" : `${n} different names logged.`} Merge duplicates and fix typos so
           progress is tracked under one name.
         </p>
+        {dupes > 0 && (
+          <p className="mt-1 text-xs font-medium text-[var(--warn)]">
+            {dupes} possible duplicate{dupes === 1 ? "" : "s"} to review
+          </p>
+        )}
       </div>
       <Button variant="subtle" className="shrink-0" onClick={() => setOpen(true)}>
-        Clean up
+        {dupes > 0 ? "Review" : "Clean up"}
       </Button>
-      {open && <CleanupSheet onClose={() => setOpen(false)} />}
+      {open && <CleanupSheet imperial={imperial} onClose={() => setOpen(false)} />}
     </Card>
   );
 }
 
-function CleanupSheet({ onClose }: { onClose: () => void }) {
+function CleanupSheet({ imperial, onClose }: { imperial: boolean; onClose: () => void }) {
   const q = useExerciseNames();
   const suggest = useSuggestExerciseNames();
   const apply = useApplyExerciseRename();
   const undo = useUndoExerciseRename();
+  const distinct = useMarkDistinct();
+  const [retireManual, setRetireManual] = useState(true);
   const [dismissed, setDismissed] = useState<Set<number>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [manualName, setManualName] = useState("");
@@ -58,10 +68,15 @@ function CleanupSheet({ onClose }: { onClose: () => void }) {
     // Hide ones already applied/skipped, or whose names no longer exist after another merge.
     .filter(({ s, i }) => !dismissed.has(i) && s.members.every((m) => byNorm.has(m)));
 
-  const run = async (from: string[], to_name: string, catalog_id?: string | null) => {
+  const run = async (
+    from: string[],
+    to_name: string,
+    catalog_id?: string | null,
+    retire = true, // also stop offering the old names when adding exercises
+  ) => {
     setMsg(null);
     try {
-      const r = await apply.mutateAsync({ from, to_name, catalog_id });
+      const r = await apply.mutateAsync({ from, to_name, catalog_id, retire });
       setMsg(`Renamed ${r.exercises} logged exercise${r.exercises === 1 ? "" : "s"} (${r.sets} sets) to “${r.to_name}”.`);
       return true;
     } catch (e) {
@@ -83,6 +98,35 @@ function CleanupSheet({ onClose }: { onClose: () => void }) {
         </p>
 
         {msg && <p className="rounded-lg bg-[var(--surface-2)] px-3 py-2 text-xs">{msg}</p>}
+
+        {/* ---- likely duplicates ---- */}
+        {(q.data?.duplicates.length ?? 0) > 0 && (
+          <section className="space-y-2">
+            <h3 className="text-sm font-semibold">Possible duplicates</h3>
+            <p className="text-xs text-[var(--text-dim)]">
+              If they’re the same exercise, tap the name to keep. The other one’s history moves
+              over and it stops showing up when you add exercises.
+            </p>
+            {q.data!.duplicates.map((d) => {
+              const pair = [byNorm.get(d.a), byNorm.get(d.b)];
+              if (!pair[0] || !pair[1]) return null;
+              return (
+                <DuplicateRow
+                  key={`${d.a}|${d.b}`}
+                  pair={[pair[0], pair[1]]}
+                  reason={d.reason}
+                  imperial={imperial}
+                  busy={apply.isPending || distinct.isPending}
+                  onKeep={(keep, drop) => run([drop.norm_name], keep.name, keep.catalog_id)}
+                  onDifferent={() => distinct.mutate({ a: d.a, b: d.b })}
+                />
+              );
+            })}
+            {distinct.isError && (
+              <p className="text-xs text-[var(--warn)]">{(distinct.error as Error).message}</p>
+            )}
+          </section>
+        )}
 
         {/* ---- AI suggestions ---- */}
         <section className="space-y-2">
@@ -183,7 +227,7 @@ function CleanupSheet({ onClose }: { onClose: () => void }) {
                 <Button
                   disabled={!manualName.trim() || apply.isPending}
                   onClick={async () => {
-                    if (await run([...selected], manualName.trim())) {
+                    if (await run([...selected], manualName.trim(), null, retireManual)) {
                       setSelected(new Set());
                       setManualName("");
                     }
@@ -192,6 +236,18 @@ function CleanupSheet({ onClose }: { onClose: () => void }) {
                   {apply.isPending ? <Spinner /> : "Apply"}
                 </Button>
               </div>
+              <label className="flex items-start gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={retireManual}
+                  onChange={(e) => setRetireManual(e.target.checked)}
+                />
+                <span>
+                  Same exercise: stop offering the old name when adding exercises. Untick if you
+                  only logged it under the wrong name.
+                </span>
+              </label>
             </div>
           )}
         </section>
@@ -230,6 +286,60 @@ function CleanupSheet({ onClose }: { onClose: () => void }) {
         )}
       </div>
     </Sheet>
+  );
+}
+
+/** Two names side by side with what tells them apart; keep one, or say they're different. */
+function DuplicateRow({
+  pair,
+  reason,
+  imperial,
+  busy,
+  onKeep,
+  onDifferent,
+}: {
+  pair: [LoggedExercise, LoggedExercise];
+  reason: string;
+  imperial: boolean;
+  busy: boolean;
+  onKeep: (keep: LoggedExercise, drop: LoggedExercise) => void;
+  onDifferent: () => void;
+}) {
+  // Most-used first: usually the one to keep.
+  const [x, y] = pair[1].sessions > pair[0].sessions ? [pair[1], pair[0]] : pair;
+  const facts = (l: LoggedExercise) =>
+    [
+      `${l.sessions}×`,
+      l.equipment,
+      l.top_weight_kg != null && `best ${displayKg(l.top_weight_kg, imperial)} ${weightUnit(imperial)}`,
+      `last ${fmtDate(l.last_done)}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  return (
+    <div className="space-y-2 rounded-xl border border-[var(--border)] p-3">
+      <p className="text-[11px] text-[var(--text-dim)]">{reason}</p>
+      {[
+        [x, y],
+        [y, x],
+      ].map(([keep, drop]) => (
+        <button
+          key={keep.norm_name}
+          disabled={busy}
+          onClick={() => onKeep(keep, drop)}
+          className="flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-left disabled:opacity-50"
+        >
+          <span className="min-w-0">
+            <span className="block text-sm">{keep.name}</span>
+            <span className="block text-[11px] text-[var(--text-dim)]">{facts(keep)}</span>
+          </span>
+          <span className="flex-none text-xs font-medium text-[var(--pro)]">Keep</span>
+        </button>
+      ))}
+      <button disabled={busy} onClick={onDifferent} className="text-xs underline disabled:opacity-50">
+        They’re different exercises
+      </button>
+    </div>
   );
 }
 

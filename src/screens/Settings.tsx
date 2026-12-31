@@ -13,6 +13,7 @@ import {
 import { Button, Card, Field, Select, Spinner, TextInput } from "../components/ui";
 import { Screen } from "../App";
 import { calendarDate, cmToFtIn, displayWeight, ftInToCm, syncedAt } from "../lib/format";
+import { START_PAGE_OPTIONS } from "../lib/startPage";
 import type { Settings as SettingsT } from "../types";
 
 const TIMEZONES = [
@@ -393,6 +394,18 @@ export function Settings() {
 
         <Card className="space-y-3">
           <h2 className="text-sm font-semibold">App</h2>
+          <Field label="Opening page" hint="The page the app opens on.">
+            <Select
+              value={s.start_page}
+              onChange={(e) => set("start_page", e.target.value as SettingsT["start_page"])}
+            >
+              {START_PAGE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Units">
               <Select value={s.units} onChange={(e) => set("units", e.target.value as SettingsT["units"])}>
@@ -425,7 +438,7 @@ export function Settings() {
               ))}
             </Select>
           </Field>
-          <Field label="Water target (ml)" hint="0 or blank hides the water tracker on Today.">
+          <Field label="Water target (ml)" hint="0 or blank hides the water tracker on Food.">
             <TextInput
               type="number"
               inputMode="numeric"

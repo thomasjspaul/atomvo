@@ -1,6 +1,11 @@
 import { useState } from "react";
-import type { WorkoutSessionDetail } from "../../types";
-import { sessionTitle, sessionToPlainText, setSummary } from "../../lib/workout";
+import {
+  basedOn,
+  sessionTitle,
+  sessionToPlainText,
+  setSummary,
+  type ViewableSession,
+} from "../../lib/workout";
 import { calendarDate } from "../../lib/format";
 import { todayISO } from "../../lib/day";
 
@@ -9,7 +14,7 @@ export function WorkoutSessionView({
   imperial,
   onEdit,
 }: {
-  session: WorkoutSessionDetail;
+  session: ViewableSession;
   imperial: boolean;
   onEdit?: () => void;
 }) {
@@ -28,6 +33,7 @@ export function WorkoutSessionView({
           <div className="text-sm font-semibold">{sessionTitle(session)}</div>
           <div className="text-[11px] text-[var(--text-dim)]">
             {calendarDate(session.tracking_date, todayISO())}
+            {basedOn(session)}
             {session.gym_name && ` · ${session.gym_name}`}
           </div>
         </div>

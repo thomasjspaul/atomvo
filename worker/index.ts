@@ -24,6 +24,7 @@ import { gyms } from "./routes/gyms";
 import { exercises } from "./routes/exercises";
 import { workouts } from "./routes/workouts";
 import { workoutTemplates } from "./routes/workout-templates";
+import { share, shareLink } from "./routes/share";
 
 const app = new Hono<AppContext>();
 
@@ -38,6 +39,9 @@ app.route("/api/ingest/hc", hcIngest);
 // Whoop webhook: signed by Whoop (HMAC), no Access login. Needs an Access Bypass
 // rule for this path. Registered before the Access-guarded /api.
 app.route("/api/whoop/webhook", whoopWebhook);
+
+// Trainer share link: read-only, the random token in the URL is the credential.
+app.route("/api/share", share);
 
 // Machine-to-machine ingest (X-Ingest-Secret header). Also before /api.
 const ingestApp = new Hono<AppContext>();
@@ -67,6 +71,7 @@ api.route("/gyms", gyms);
 api.route("/exercises", exercises);
 api.route("/workouts", workouts);
 api.route("/workout-templates", workoutTemplates);
+api.route("/share-link", shareLink);
 api.get("/me", (c) => c.json({ identity: c.get("identity") }));
 app.route("/api", api);
 

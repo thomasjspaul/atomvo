@@ -646,6 +646,74 @@ export async function coachFeedback(
   }
 }
 
+// ---- set coach -----------------------------------------------------------
+
+const SET_COACH_SCHEMA = {
+  name: "set_coach",
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      action: { type: "string", enum: ["up", "hold", "down", "done"] },
+      weight: { type: ["number", "null"], description: "weight for the next set; null if bodyweight or done" },
+      reps: { type: ["string", "null"], description: "rep target for the next set, e.g. 8-10; null if done" },
+      message: { type: "string", description: "2-3 short sentences" },
+    },
+    required: ["action", "weight", "reps", "message"],
+  },
+};
+
+export interface SetCoachAI {
+  action: "up" | "hold" | "down" | "done";
+  weight: number | null; // in the units asked for
+  reps: string | null;
+  message: string;
+}
+
+/** Between-sets coaching from a plain-text brief. null with no API key or on any failure. */
+export async function setCoach(
+  env: Env,
+  opts: { model?: string; unit: "lb" | "kg"; goal: string; brief: string },
+): Promise<SetCoachAI | null> {
+  if (!env.COHERE_API_KEY) return null;
+  const model = opts.model || env.COHERE_MODEL || "command-a-plus-05-2026";
+  const system = [
+    "You are a strength coach talking to a lifter who is resting between sets. Decide what they should do on the NEXT set of this exercise.",
+    `Goal: ${opts.goal.replace("_", " ")}. They follow double progression: stay at a weight and add reps until every set reaches the top of the rep range at RPE 9 or easier, then add the smallest weight step. Working sets should land around RPE 8-9.`,
+    "RPE 10 = nothing left, 9 = one rep left, 8 = two left, 7 = three left. A missing RPE means it wasn't recorded; don't guess it.",
+    "Use what the sets show: how reps and RPE changed from set to set, how today compares with previous sessions, and fatigue from exercises already done today.",
+    "action: up = add weight, hold = same weight, down = reduce weight, done = stop this exercise and move on.",
+    `weight: in ${opts.unit}, a weight that can really be loaded (${opts.unit === "lb" ? "5 lb steps, 2.5 lb for small lifts" : "2.5 kg steps, 1-2 kg for small lifts"}). Change it by one step, two at most.`,
+    "message: 2-3 short sentences, speaking to them as 'you'. Say what you see in the sets (use their numbers), then what to do and one useful cue (rest time, tempo, where to stop). Weight and reps in the message must match the fields. No greeting, no generic praise, no medical advice.",
+  ].join("\n");
+  try {
+    const raw = await callCohere(
+      env,
+      model,
+      [
+        { role: "system", content: system },
+        { role: "user", content: opts.brief },
+      ],
+      SET_COACH_SCHEMA,
+      { timeoutMs: 25_000 },
+    );
+    const action = (["up", "hold", "down", "done"] as const).find((a) => a === raw.action);
+    const message = String(raw.message ?? "").trim();
+    if (!action || !message) return null;
+    const weight = Number(raw.weight);
+    const reps = String(raw.reps ?? "").trim().replace(/\s*(?:-|to)\s*/, "–");
+    return {
+      action,
+      weight: raw.weight != null && Number.isFinite(weight) && weight > 0 ? weight : null,
+      reps: /^\d+(–\d+)?\+?$/.test(reps) ? reps : null,
+      message,
+    };
+  } catch (e) {
+    console.warn("set coach failed", e);
+    return null;
+  }
+}
+
 // ---- exercise-name cleanup ------------------------------------------------
 
 const EXERCISE_CLEANUP_SCHEMA = {

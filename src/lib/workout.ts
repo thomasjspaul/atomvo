@@ -82,9 +82,23 @@ export function sessionTitle(session: Pick<WorkoutSessionDetail, "title" | "trac
   return session.title || `${calendarDate(session.tracking_date, todayISO())} workout`;
 }
 
+/** " · based on Upper 1", to follow a workout's date; "" when it wasn't from a baseline. */
+export const basedOn = (s: { template_name: string | null }): string =>
+  s.template_name ? ` · based on ${s.template_name}` : "";
+
+/** The parts of a workout the read-only view needs; a share link sends only these. */
+export type ViewableSession = Pick<
+  WorkoutSessionDetail,
+  "title" | "tracking_date" | "template_name"
+> & {
+  gym_name?: string | null;
+  exercises: Array<{ id: string; name: string; sets: Array<ExercisePerformedSet & { id: string }> }>;
+};
+
 /** Plain-text summary of a session for sharing/pasting: name, each exercise, each set. */
-export function sessionToPlainText(session: WorkoutSessionDetail, imperial: boolean): string {
+export function sessionToPlainText(session: ViewableSession, imperial: boolean): string {
   const lines: string[] = [sessionTitle(session)];
+  if (session.template_name) lines.push(`Based on ${session.template_name}`);
   if (session.gym_name) lines.push(session.gym_name);
   for (const ex of session.exercises) {
     if (!ex.sets.length) continue;

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { WorkoutSessionDetail } from "../../types";
 import { Button } from "../ui";
 import { ExerciseCard } from "./ExerciseCard";
+import { UnitToggle } from "./UnitToggle";
 import { ExerciseSearchSheet } from "./ExerciseSearchSheet";
 import {
   useAddSessionExercise,
@@ -9,6 +10,7 @@ import {
   useDeleteWorkout,
   usePatchSessionExercise,
   usePatchWorkout,
+  useSetWorkoutUnits,
 } from "../../lib/queries";
 import { todayISO } from "../../lib/day";
 
@@ -17,7 +19,7 @@ import { todayISO } from "../../lib/day";
 // fix up exercises and sets.
 export function EditSessionView({
   session,
-  imperial,
+  imperial: defaultImperial,
   onDone,
   onDeleted,
 }: {
@@ -26,6 +28,10 @@ export function EditSessionView({
   onDone: () => void;
   onDeleted: () => void;
 }) {
+  // Edit in the units it was logged in, so the numbers match what was on the weights.
+  const units = session.units ?? (defaultImperial ? "imperial" : "metric");
+  const imperial = units === "imperial";
+  const setUnits = useSetWorkoutUnits();
   const addExercise = useAddSessionExercise();
   const patchExercise = usePatchSessionExercise();
   const removeExercise = useDeleteSessionExercise();
@@ -100,6 +106,7 @@ export function EditSessionView({
           placeholder="Workout name (optional)"
           className="w-full bg-transparent text-base font-semibold outline-none placeholder:font-normal placeholder:text-[var(--text-dim)]"
         />
+        <div className="mt-1 flex items-center justify-between gap-2">
         <input
           type="date"
           aria-label="Workout date"
@@ -109,8 +116,10 @@ export function EditSessionView({
             e.target.value &&
             patchWorkout.mutate({ id: session.id, tracking_date: e.target.value })
           }
-          className="mt-1 bg-transparent text-[11px] text-[var(--text-dim)] outline-none"
+          className="bg-transparent text-[11px] text-[var(--text-dim)] outline-none"
         />
+          <UnitToggle units={units} onChange={(u) => setUnits.mutate({ id: session.id, units: u })} />
+        </div>
       </div>
 
       {session.exercises.map((ex, i) => (

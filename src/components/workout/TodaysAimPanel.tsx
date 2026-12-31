@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { WorkoutExercise } from "../../types";
-import { aimMet, todaysAim, type AimKind } from "../../lib/todaysAim";
+import { aimMet, todaysAim, type AimKind } from "../../../shared/todaysAim";
 import { movementPurpose } from "../../../shared/muscles";
 
 const ICON: Record<AimKind, string> = {

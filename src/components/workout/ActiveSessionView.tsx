@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { WorkoutSessionDetail } from "../../types";
 import { Button } from "../ui";
 import { ExerciseCard } from "./ExerciseCard";
+import { UnitToggle } from "./UnitToggle";
 import { ExerciseSearchSheet } from "./ExerciseSearchSheet";
 import { LegDayCardioFlag, isLegTargets } from "./CardioCard";
 import {
@@ -10,6 +11,7 @@ import {
   useFinishWorkout,
   usePatchSessionExercise,
   usePatchWorkout,
+  useSetWorkoutUnits,
   useWorkoutTemplates,
 } from "../../lib/queries";
 import { todayISO } from "../../lib/day";
@@ -22,11 +24,14 @@ function elapsed(fromISO: string): string {
 
 export function ActiveSessionView({
   session,
-  imperial,
+  imperial: defaultImperial,
 }: {
   session: WorkoutSessionDetail;
-  imperial: boolean;
+  imperial: boolean; // from Settings; the workout can override it
 }) {
+  const units = session.units ?? (defaultImperial ? "imperial" : "metric");
+  const imperial = units === "imperial";
+  const setUnits = useSetWorkoutUnits();
   const addExercise = useAddSessionExercise();
   const patchExercise = usePatchSessionExercise();
   const patchWorkout = usePatchWorkout();
@@ -75,6 +80,7 @@ export function ActiveSessionView({
       <div className="top-safe sticky z-30 -mx-4 flex items-center gap-2 border-b border-[var(--border)] bg-[var(--bg)] px-4 py-2">
         <span className="min-w-0 flex-1 truncate text-xs text-[var(--text-dim)]">
           {backdated ? "Past workout" : elapsed(session.started_at)}
+          {session.template_name && ` · ${session.template_name}`}
         </span>
         {confirmDiscard ? (
           <Button
@@ -117,6 +123,11 @@ export function ActiveSessionView({
         />
       </label>
 
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm">
+        <span className="text-[var(--text-dim)]">Weights in</span>
+        <UnitToggle units={units} onChange={(u) => setUnits.mutate({ id: session.id, units: u })} />
+      </div>
+
       {!backdated &&
         session.exercises.some(
           (ex) =>
@@ -130,6 +141,7 @@ export function ActiveSessionView({
           sessionId={session.id}
           exercise={ex}
           imperial={imperial}
+          coach={!backdated}
           addedNames={session.exercises.filter((e) => !e.slot_pending).map((e) => e.name)}
           canMoveUp={i > 0}
           canMoveDown={i < session.exercises.length - 1}

@@ -5,6 +5,7 @@ import { genId, getSettings, nowIso } from "../db";
 import { normalizeExerciseName } from "../util";
 import { resolveExercise } from "../gym";
 import { suggestExerciseCleanup } from "../ai";
+import { findDuplicates, pairKey } from "../../shared/exerciseDupes";
 
 /**
  * Clean-up tool for inconsistently logged exercise names: list what's logged, ask the AI
@@ -23,12 +24,18 @@ async function loggedExercises(env: Env): Promise<LoggedExercise[]> {
               WHERE we2.norm_name = we.norm_name
               ORDER BY s2.started_at DESC LIMIT 1) AS name,
             MAX(we.catalog_id) AS catalog_id,
+            MAX(ec.equipment) AS equipment,
+            MAX(ec.primary_muscle) AS muscle,
+            (SELECT MAX(st.weight_kg) FROM workout_sets st
+              WHERE st.norm_name = we.norm_name AND st.is_warmup = 0) AS top_weight_kg,
             COUNT(DISTINCT we.session_id) AS sessions,
             (SELECT COUNT(*) FROM workout_sets st WHERE st.norm_name = we.norm_name) AS sets,
             MIN(s.tracking_date) AS first_done,
             MAX(s.tracking_date) AS last_done
        FROM workout_exercises we
        JOIN workout_sessions s ON s.id = we.session_id
+       LEFT JOIN exercise_catalog ec ON ec.id = we.catalog_id
+      WHERE we.norm_name != '' -- muscle slots with no exercise chosen yet
       GROUP BY we.norm_name
       ORDER BY we.norm_name`,
   ).all<Record<string, unknown>>();
@@ -40,19 +47,24 @@ async function loggedExercises(env: Env): Promise<LoggedExercise[]> {
     sets: Number(r.sets ?? 0),
     first_done: String(r.first_done),
     last_done: String(r.last_done),
+    equipment: r.equipment == null ? null : String(r.equipment),
+    muscle: r.muscle == null ? null : String(r.muscle),
+    top_weight_kg: r.top_weight_kg == null ? null : Number(r.top_weight_kg),
   }));
 }
 
-// GET /api/exercise-names — every logged exercise + recent renames (for undo).
+// GET /api/exercise-names — every logged exercise, likely duplicates + recent renames (for undo).
 exerciseNames.get("/", async (c) => {
-  const [logged, renames] = await Promise.all([
+  const [logged, renames, distinct] = await Promise.all([
     loggedExercises(c.env),
     c.env.DB.prepare(
       "SELECT id, created_at, from_json, to_name, undone_at FROM exercise_renames ORDER BY created_at DESC LIMIT 20",
     ).all<Record<string, unknown>>(),
+    c.env.DB.prepare("SELECT pair_key FROM exercise_distinct").all<{ pair_key: string }>(),
   ]);
   return c.json({
     logged,
+    duplicates: findDuplicates(logged, new Set(distinct.results.map((r) => r.pair_key))),
     renames: renames.results.map(
       (r): ExerciseRename => ({
         id: String(r.id),
@@ -134,9 +146,22 @@ exerciseNames.post("/suggest", async (c) => {
   return c.json({ suggestions, partial: failed.length > 0 });
 });
 
-// POST /api/exercise-names/apply { from: norm_name[], to_name, catalog_id? }
+// POST /api/exercise-names/distinct { a, b } — these two are different; stop suggesting them.
+exerciseNames.post("/distinct", async (c) => {
+  const b = await c.req.json<{ a?: unknown; b?: unknown }>();
+  const [x, y] = [normalizeExerciseName(b.a), normalizeExerciseName(b.b)];
+  if (!x || !y || x === y) return c.json({ error: "two names required" }, 400);
+  await c.env.DB.prepare("INSERT OR IGNORE INTO exercise_distinct (pair_key, created_at) VALUES (?, ?)")
+    .bind(pairKey(x, y), nowIso())
+    .run();
+  return c.json({ ok: true });
+});
+
+// POST /api/exercise-names/apply { from: norm_name[], to_name, catalog_id?, retire? }
+// retire = the names are the same exercise: also stop offering the old catalog entries, so
+// the duplicate can't be logged again.
 exerciseNames.post("/apply", async (c) => {
-  const b = await c.req.json<{ from?: unknown; to_name?: unknown; catalog_id?: unknown }>();
+  const b = await c.req.json<{ from?: unknown; to_name?: unknown; catalog_id?: unknown; retire?: unknown }>();
   const from = Array.isArray(b.from) ? [...new Set(b.from.map(String).filter(Boolean))] : [];
   const toName = String(b.to_name ?? "").trim();
   if (!from.length || !toName) return c.json({ error: "from and to_name required" }, 400);
@@ -183,7 +208,24 @@ exerciseNames.post("/apply", async (c) => {
       ? [...new Set(keyLifts.map((k) => (from.includes(k) ? norm : k)))]
       : null;
 
+  // Catalog entries to retire: those named in `from`, plus any already merged into one of
+  // them, so a merge is always a single hop.
+  const retired =
+    b.retire === true && target.catalog_id
+      ? (
+          await c.env.DB.prepare(
+            `SELECT id, merged_into FROM exercise_catalog
+              WHERE id != ?1 AND (norm_name IN (SELECT value FROM json_each(?2))
+                 OR merged_into IN (SELECT id FROM exercise_catalog
+                                     WHERE norm_name IN (SELECT value FROM json_each(?2))))`,
+          )
+            .bind(target.catalog_id, JSON.stringify(from))
+            .all<{ id: string; merged_into: string | null }>()
+        ).results
+      : [];
+
   const snapshot = {
+    catalog: retired.map((r) => [r.id, r.merged_into]),
     exercises: ex.results.map((r) => [r.id, r.name, r.norm_name, r.catalog_id]),
     sets: sets.results.map((r) => [r.id, r.norm_name, r.catalog_id]),
     items: items.results.map((r) => [r.id, r.name, r.norm_name, r.catalog_id]),
@@ -205,6 +247,13 @@ exerciseNames.post("/apply", async (c) => {
        VALUES (?,?,?,?,?,?)`,
     ).bind(id, nowIso(), JSON.stringify(from), name, norm, JSON.stringify(snapshot)),
   ];
+  if (retired.length) {
+    stmts.push(
+      c.env.DB.prepare(
+        "UPDATE exercise_catalog SET merged_into = ? WHERE id IN (SELECT value FROM json_each(?))",
+      ).bind(target.catalog_id, JSON.stringify(retired.map((r) => r.id))),
+    );
+  }
   if (newKeyLifts) {
     stmts.push(
       c.env.DB.prepare("UPDATE settings SET key_lifts = ? WHERE id = 1").bind(JSON.stringify(newKeyLifts)),
@@ -239,6 +288,7 @@ exerciseNames.post("/:id/undo", async (c) => {
     sets: Array<[string, string, string | null]>;
     items: Array<[string, string, string, string | null]>;
     key_lifts?: string[] | null;
+    catalog?: Array<[string, string | null]>; // absent on renames made before merges retired entries
   };
   const stmts = [
     ...snap.exercises.map(([id, name, norm, cat]) =>
@@ -258,6 +308,9 @@ exerciseNames.post("/:id/undo", async (c) => {
       ).bind(name, norm, cat, id),
     ),
   ];
+  for (const [id, into] of snap.catalog ?? []) {
+    stmts.push(c.env.DB.prepare("UPDATE exercise_catalog SET merged_into = ? WHERE id = ?").bind(into, id));
+  }
   if (snap.key_lifts !== undefined) {
     stmts.push(
       c.env.DB.prepare("UPDATE settings SET key_lifts = ? WHERE id = 1").bind(
