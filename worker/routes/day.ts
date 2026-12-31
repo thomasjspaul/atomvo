@@ -29,7 +29,7 @@ day.get("/", async (c) => {
   const roll = rolloverHour(c.env, s);
   const date = c.req.query("date") || trackingDate(new Date(), tz, roll);
 
-  const [entryRows, coachRows, totals, target, hydrationRows] = await Promise.all([
+  const [entryRows, coachRows, totals, target, hydrationRows, restingBmr] = await Promise.all([
     c.env.DB.prepare("SELECT * FROM entries WHERE tracking_date = ? ORDER BY occurred_at")
       .bind(date)
       .all<Record<string, unknown>>(),
@@ -45,6 +45,7 @@ day.get("/", async (c) => {
           .bind(date)
           .all<HydrationRow>()
       : Promise.resolve({ results: [] as HydrationRow[] }),
+    restingBmrEstimate(c.env, s),
   ]);
 
   const res: DayResponse = {
@@ -58,12 +59,7 @@ day.get("/", async (c) => {
     entries: entryRows.results.map(rowToEntry),
     coach_messages: coachRows.results.map(rowToCoach),
     hours_left_in_day: hoursLeftInDay(new Date(), tz, roll),
-    energy: await getDayEnergy(
-      c.env,
-      date,
-      totals.calories,
-      await restingBmrEstimate(c.env, s),
-    ),
+    energy: await getDayEnergy(c.env, date, totals.calories, restingBmr),
     hydration:
       s.hydration_target_ml > 0
         ? {

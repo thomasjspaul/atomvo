@@ -1,5 +1,5 @@
 // Minimal offline shell. API calls are always network-only.
-const CACHE = "fuel-v4";
+const CACHE = "fuel-v5";
 const SHELL = ["/", "/pwa/manifest.webmanifest", "/pwa/icon-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -27,11 +27,18 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Built files have a content hash in their name, so a cached copy is never out of date:
+  // don't download it again on every refresh.
+  const hashed = url.pathname.startsWith("/assets/");
+
   event.respondWith(
     caches.match(request).then((cached) => {
+      if (cached && hashed) return cached;
       const fromNetwork = fetch(request)
         .then((res) => {
-          if (res.ok) {
+          // A missing file comes back as index.html (single-page fallback): never keep that.
+          const html = (res.headers.get("content-type") || "").includes("text/html");
+          if (res.ok && !(hashed && html)) {
             // clone synchronously, before the async cache open / before the
             // page starts streaming the body
             const copy = res.clone();
