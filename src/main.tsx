@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "./App";
+import { ApiError } from "./api";
 import "./index.css";
 
 // A trainer's share link is its own page: no login, navigation, Whoop sync or offline cache.
@@ -11,7 +12,14 @@ const shareToken = /^\/share\/([^/]+)\/?$/.exec(location.pathname)?.[1] ?? null;
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 15_000, refetchOnWindowFocus: true, retry: 1 },
+    queries: {
+      staleTime: 15_000,
+      refetchOnWindowFocus: true,
+      // One retry for a network blip or server error. Never for a 4xx: retrying a
+      // rate-limited request (429) straight away only extends the limit.
+      retry: (failures, e) =>
+        failures < 1 && !(e instanceof ApiError && e.status >= 400 && e.status < 500),
+    },
   },
 });
 

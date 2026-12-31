@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import { useInsights, useSettings, useStats, type InsightRange } from "../lib/queries";
 import { Card, EmptyState } from "../components/ui";
+import { WhenVisible } from "../components/WhenVisible";
 import { Screen } from "../App";
 import { kgToLb } from "../lib/format";
 import { LaggedScatter } from "../components/insights/LaggedScatter";
@@ -46,9 +47,9 @@ export function Progress() {
   const [wRange, setWRange] = useState<InsightRange>("90");
   const [bRange, setBRange] = useState<InsightRange>("180");
   const [bPeriod, setBPeriod] = useState<{ from: string; to: string } | null>(null);
-  const stats = useStats(range);
-  const insights = useInsights(wRange);
-  const bodyInsights = useInsights(bRange);
+  const stats = useStats(range, tab === "food");
+  const insights = useInsights(wRange, tab === "food");
+  const bodyInsights = useInsights(bRange, tab === "food");
   const settings = useSettings();
   const imperial = (settings.data?.settings.units ?? "imperial") === "imperial";
 
@@ -115,12 +116,24 @@ export function Progress() {
 
       {tab === "gym" && (
         <div className="space-y-4">
-          <StrengthVsWeightCard />
-          <MuscleProgressCard />
-          <MuscleBalanceCard />
-          <GymProgressCard imperial={imperial} />
-          <ExerciseNamesCard imperial={imperial} />
-          <ShareCard />
+          <WhenVisible minHeight={480}>
+            <StrengthVsWeightCard />
+          </WhenVisible>
+          <WhenVisible minHeight={420}>
+            <MuscleProgressCard />
+          </WhenVisible>
+          <WhenVisible minHeight={340}>
+            <MuscleBalanceCard />
+          </WhenVisible>
+          <WhenVisible minHeight={600}>
+            <GymProgressCard imperial={imperial} />
+          </WhenVisible>
+          <WhenVisible minHeight={110}>
+            <ExerciseNamesCard imperial={imperial} />
+          </WhenVisible>
+          <WhenVisible>
+            <ShareCard />
+          </WhenVisible>
         </div>
       )}
 

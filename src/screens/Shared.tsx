@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Card, EmptyState, Sheet, Spinner } from "../components/ui";
+import { WhenVisible } from "../components/WhenVisible";
 import { WorkoutRow } from "../components/workout/WorkoutRow";
 import { WorkoutSessionView } from "../components/workout/WorkoutSessionView";
 import { StrengthVsWeightCard } from "../components/workout/StrengthVsWeightCard";
@@ -56,9 +57,15 @@ export function Shared({ token }: { token: string }) {
           <Workouts token={token} imperial={info.data.units === "imperial"} />
         ) : (
           <div className="space-y-4">
-            <StrengthVsWeightCard />
-            <MuscleProgressCard />
-            <MuscleBalanceCard />
+            <WhenVisible minHeight={480}>
+              <StrengthVsWeightCard />
+            </WhenVisible>
+            <WhenVisible minHeight={420}>
+              <MuscleProgressCard />
+            </WhenVisible>
+            <WhenVisible minHeight={340}>
+              <MuscleBalanceCard />
+            </WhenVisible>
           </div>
         )}
       </Frame>

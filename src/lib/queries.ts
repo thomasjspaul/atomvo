@@ -72,8 +72,9 @@ export function useMeals(date: string) {
   });
 }
 
-export function useStats(range: 14 | 30 | 90) {
+export function useStats(range: 14 | 30 | 90, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["stats", range],
     queryFn: () => api.get<StatsResponse>(`/api/stats?range=${range}`),
   });
@@ -81,8 +82,9 @@ export function useStats(range: 14 | 30 | 90) {
 
 export type InsightRange = "30" | "90" | "180" | "365" | "all";
 
-export function useInsights(range: InsightRange) {
+export function useInsights(range: InsightRange, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["insights", range],
     queryFn: () => api.get<InsightsResponse>(`/api/insights?range=${range}`),
   });
