@@ -183,7 +183,11 @@ Wyze Scale (`JA.SC*`) uses a different service and isn't supported.
    ```sh
    openssl rand -base64 32 | npx wrangler secret put WYZE_TOKEN_KEY
    ```
-3. In the app: Settings → *Wyze scale sync*. Log in, with a 2FA code if your account uses one.
+3. Connect, with a 2FA code if your account uses one. Either:
+   - run `node scripts/wyze-connect.mjs` (add `--env <name>` for a second instance). It logs in from
+     your machine and replaces `WYZE_TOKEN_KEY` with a new one; or
+   - use the form in Settings → *Wyze scale sync*. Wyze limits logins by network address and often
+     refuses Cloudflare's shared ones ("limiting requests"), so the script is more reliable.
 
 The password and API key are used for that login only and never stored. The token that is stored
 (encrypted) covers the whole Wyze account, including cameras and locks; the Worker only reads scale

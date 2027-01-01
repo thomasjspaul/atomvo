@@ -679,7 +679,9 @@ function WyzeSyncCard() {
               <p className="text-[11px] text-[var(--text-dim)]">
                 Log in once and weigh-ins sync by themselves. Your password and API key are used for
                 this login only and are not stored. The app keeps an encrypted token, which can reach
-                your whole Wyze account; it is only used to read the scale.
+                your whole Wyze account; it is only used to read the scale. If Wyze says it is
+                limiting requests, run <code>node scripts/wyze-connect.mjs</code> from the project
+                instead.
               </p>
               <Field label="Wyze email">
                 <TextInput type="email" autoComplete="off" required {...field("email")} />
