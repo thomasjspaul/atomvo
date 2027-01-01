@@ -29,7 +29,7 @@ export function ExerciseNamesCard({ imperial }: { imperial: boolean }) {
       <div>
         <h2 className="text-sm font-semibold">Exercise names</h2>
         <p className="text-xs text-[var(--text-dim)]">
-          {q.isLoading ? "…" : `${n} different names logged.`} Merge duplicates and fix typos so
+          {q.data ? `${n} different names logged.` : q.isError ? "Couldn’t load the names." : "…"} Merge duplicates and fix typos so
           progress is tracked under one name.
         </p>
         {dupes > 0 && (

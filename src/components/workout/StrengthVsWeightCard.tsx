@@ -85,6 +85,12 @@ export function StrengthVsWeightCard() {
   const hasLean = rows.some((r) => r.lean != null);
   const chart = rows.map((r) => ({ ...r, date: fmtDate(r.week) }));
   const loading = strength.isLoading || bodyDays.isLoading || keyLifts.isLoading;
+  // Without this a failed load looks like "not enough lifts logged".
+  const failed =
+    (!strength.data && strength.error) ||
+    (!bodyDays.data && bodyDays.error) ||
+    (!keyLifts.data && keyLifts.error) ||
+    null;
   const up = lifts.filter((x) => x.pct > 0).length;
 
   return (
@@ -124,6 +130,8 @@ export function StrengthVsWeightCard() {
         <div className="py-6 text-center">
           <Spinner />
         </div>
+      ) : failed ? (
+        <p className="text-xs text-[var(--warn)]">{failed.message}</p>
       ) : rows.length < 3 || s == null ? (
         <p className="py-4 text-center text-xs text-[var(--text-dim)]">
           Needs a few weeks of logged lifts (repeated exercises with weight and reps) and scale

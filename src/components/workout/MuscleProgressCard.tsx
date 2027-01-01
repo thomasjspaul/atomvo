@@ -57,7 +57,7 @@ export function MuscleProgressCard() {
         </div>
       </div>
 
-      {q.isError ? (
+      {q.isError && !q.data ? (
         <p className="text-xs text-[var(--warn)]">{(q.error as Error).message}</p>
       ) : !q.data ? (
         <div className="py-6 text-center">

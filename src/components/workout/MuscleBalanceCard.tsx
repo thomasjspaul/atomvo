@@ -46,7 +46,9 @@ export function MuscleBalanceCard() {
         </div>
       </div>
 
-      {!data ? (
+      {!data && q.error ? (
+        <p className="text-xs text-[var(--warn)]">{q.error.message}</p>
+      ) : !data ? (
         <div className="py-6 text-center text-[var(--text-dim)]">
           <Spinner />
         </div>

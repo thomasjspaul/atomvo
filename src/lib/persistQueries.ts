@@ -23,6 +23,8 @@ const KEEP = new Set([
   "insights",
   "weights",
   "weight-trend",
+  "strength",
+  "key-lifts",
 ]);
 
 const keep = (key: readonly unknown[]) =>

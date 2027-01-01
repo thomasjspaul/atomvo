@@ -11,15 +11,21 @@ import "./index.css";
 const Shared = lazy(() => import("./screens/Shared").then((m) => ({ default: m.Shared })));
 const shareToken = /^\/share\/([^/]+)\/?$/.exec(location.pathname)?.[1] ?? null;
 
+const isRateLimited = (e: unknown) => e instanceof ApiError && e.status === 429;
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 15_000,
       refetchOnWindowFocus: true,
-      // One retry for a network blip or server error. Never for a 4xx: retrying a
-      // rate-limited request (429) straight away only extends the limit.
-      retry: (failures, e) =>
-        failures < 1 && !(e instanceof ApiError && e.status >= 400 && e.status < 500),
+      // One retry for a network blip or server error, none for a 4xx. A rate-limited request
+      // (429) gets two, each after Cloudflare's 10 s block has passed: sooner is blocked too.
+      retry: (failures, e) => {
+        if (isRateLimited(e)) return failures < 2;
+        return failures < 1 && !(e instanceof ApiError && e.status >= 400 && e.status < 500);
+      },
+      // The random part keeps a page's blocked requests from all coming back at once.
+      retryDelay: (_, e) => (isRateLimited(e) ? 11_000 + Math.random() * 4_000 : 1_000),
     },
   },
 });

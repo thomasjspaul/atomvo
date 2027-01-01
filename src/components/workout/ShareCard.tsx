@@ -71,6 +71,11 @@ export function ShareCard() {
             </Button>
           </div>
         </>
+      ) : !q.data ? (
+        // Couldn't check: "Create link" here would silently turn off a link that exists.
+        <Button variant="subtle" className="w-full" disabled={q.isFetching} onClick={() => q.refetch()}>
+          {q.isFetching ? <Spinner /> : "Try again"}
+        </Button>
       ) : (
         <Button className="w-full" disabled={create.isPending} onClick={() => create.mutate()}>
           {create.isPending ? <Spinner /> : "Create link"}

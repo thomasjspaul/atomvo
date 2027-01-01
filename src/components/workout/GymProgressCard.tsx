@@ -68,7 +68,11 @@ export function GymProgressCard({ imperial }: { imperial: boolean }) {
 
       {search.isFetching && <p className="text-[11px] text-[var(--text-dim)]">Searching…</p>}
 
-      {!search.isFetching && results.length === 0 && (
+      {!search.isFetching && !search.data && search.error && (
+        <p className="text-xs text-[var(--warn)]">{search.error.message}</p>
+      )}
+
+      {!search.isFetching && search.data && results.length === 0 && (
         <p className="text-[11px] text-[var(--text-dim)]">
           {debounced ? "No matching exercises logged." : "No gym data in this range yet."}
         </p>
