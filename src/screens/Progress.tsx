@@ -1,11 +1,11 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import {
   Bar,
   CartesianGrid,
   ComposedChart,
   Line,
   ResponsiveContainer,
-  Scatter,
   Tooltip,
   XAxis,
   YAxis,
@@ -14,7 +14,8 @@ import { useInsights, useSettings, useStats, type InsightRange } from "../lib/qu
 import { Card, EmptyState } from "../components/ui";
 import { WhenVisible } from "../components/WhenVisible";
 import { Screen } from "../App";
-import { kgToLb } from "../lib/format";
+import { BodyTab } from "../components/insights/BodyTab";
+import { INSIGHT_RANGES, Legend, Segmented, tooltipStyle } from "../components/insights/chartBits";
 import { LaggedScatter } from "../components/insights/LaggedScatter";
 import { CarbsVsStrain } from "../components/insights/CarbsVsStrain";
 import { GymProgressCard } from "../components/workout/GymProgressCard";
@@ -24,72 +25,34 @@ import { MuscleBalanceCard } from "../components/workout/MuscleBalanceCard";
 import { CardioProgressCard } from "../components/workout/CardioCard";
 import { StrengthVsWeightCard } from "../components/workout/StrengthVsWeightCard";
 import { ExerciseNamesCard } from "../components/workout/ExerciseNamesCard";
-import { WaistCard } from "../components/insights/WaistCard";
-import { BodyComposition } from "../components/insights/BodyComposition";
-import { BodyFatMuscle } from "../components/insights/BodyFatMuscle";
-import { LeanFatSplit } from "../components/insights/LeanFatSplit";
-import { LeanBalanceRolling } from "../components/insights/LeanBalanceRolling";
-import { ScaleReadings } from "../components/insights/ScaleReadings";
 import { WHOOP_METRICS, hydrationRecoveryInsight, pairDays } from "../lib/insights";
 
 type Range = 14 | 30 | 90;
 
-const INSIGHT_RANGES: { key: InsightRange; label: string }[] = [
-  { key: "30", label: "30d" },
-  { key: "90", label: "90d" },
-  { key: "180", label: "6mo" },
-  { key: "365", label: "1y" },
-  { key: "all", label: "All" },
+type Tab = "food" | "body" | "gym";
+const TABS: { key: Tab; label: string }[] = [
+  { key: "food", label: "Food" },
+  { key: "body", label: "Body" },
+  { key: "gym", label: "Gym" },
 ];
 
 export function Progress() {
-  const [tab, setTab] = useState<"food" | "gym">("food");
+  // In the URL, so a refresh or a link stays on the same tab.
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.find((t) => t.key === params.get("tab"))?.key ?? "food";
   const [range, setRange] = useState<Range>(30);
   const [wRange, setWRange] = useState<InsightRange>("90");
-  const [bRange, setBRange] = useState<InsightRange>("180");
-  const [bPeriod, setBPeriod] = useState<{ from: string; to: string } | null>(null);
   const stats = useStats(range, tab === "food");
   const insights = useInsights(wRange, tab === "food");
-  const bodyInsights = useInsights(bRange, tab === "food");
   const settings = useSettings();
   const imperial = (settings.data?.settings.units ?? "imperial") === "imperial";
 
   const d = stats.data;
   const ins = insights.data;
-  const bIns = bodyInsights.data;
   const shortDate = (s: string) => s.slice(5);
 
   const laggedPairs = ins ? pairDays(ins.nutrition, ins.whoop_days, 1) : [];
   const waterInsight = hydrationRecoveryInsight(laggedPairs);
-
-  const bfByDate = new Map((bIns?.body ?? []).map((b) => [b.date, b.body_fat_pct]));
-  const weightData = (d?.weight_trend ?? []).map((p) => ({
-    date: shortDate(p.date),
-    raw: p.weight_kg == null ? null : imperial ? +kgToLb(p.weight_kg).toFixed(1) : +p.weight_kg.toFixed(1),
-    trend: imperial ? +kgToLb(p.trend_kg).toFixed(1) : +p.trend_kg.toFixed(1),
-    bf: bfByDate.get(p.date) ?? null,
-  }));
-  const hasBf = weightData.some((p) => p.bf != null);
-  const rate =
-    d?.weight_rate_kg_per_week == null
-      ? null
-      : imperial
-        ? kgToLb(d.weight_rate_kg_per_week)
-        : d.weight_rate_kg_per_week;
-
-  const toUnit = (kg: number) => +(imperial ? kgToLb(kg) : kg).toFixed(1);
-  const muscleData = (d?.muscle_trend ?? []).map((p) => ({
-    date: shortDate(p.date),
-    raw: p.weight_kg == null ? null : toUnit(p.weight_kg),
-    trend: toUnit(p.trend_kg),
-  }));
-  const muscleReadings = muscleData.filter((p) => p.raw != null).length;
-  const muscleRate =
-    d?.muscle_rate_kg_per_week == null
-      ? null
-      : imperial
-        ? kgToLb(d.muscle_rate_kg_per_week)
-        : d.muscle_rate_kg_per_week;
 
   // Ascending by date — oldest left, most recent right.
   const tdeeData = (d?.target_history ?? []).map((t) => ({
@@ -101,19 +64,15 @@ export function Progress() {
 
   return (
     <Screen title="Progress">
-      <div className="mb-4 flex gap-1 rounded-xl bg-[var(--surface-2)] p-1 text-sm">
-        {(["food", "gym"] as const).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`flex-1 rounded-lg py-1.5 capitalize ${
-              tab === t ? "bg-[var(--surface)] font-medium" : "text-[var(--text-dim)]"
-            }`}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        options={TABS}
+        value={tab}
+        onChange={(t) => setParams({ tab: t }, { replace: true })}
+      />
+
+      {tab === "body" && (
+        <BodyTab imperial={imperial} heightCm={settings.data?.settings.height_cm ?? null} />
+      )}
 
       {tab === "gym" && (
         <div className="space-y-4">
@@ -143,19 +102,11 @@ export function Progress() {
 
       {tab === "food" && (
         <>
-          <div className="mb-4 flex gap-1 rounded-xl bg-[var(--surface-2)] p-1 text-sm">
-            {([14, 30, 90] as Range[]).map((r) => (
-              <button
-                key={r}
-                onClick={() => setRange(r)}
-                className={`flex-1 rounded-lg py-1.5 ${
-                  range === r ? "bg-[var(--surface)] font-medium" : "text-[var(--text-dim)]"
-                }`}
-              >
-                {r}d
-              </button>
-            ))}
-          </div>
+          <Segmented
+            options={([14, 30, 90] as Range[]).map((r) => ({ key: r, label: `${r}d` }))}
+            value={range}
+            onChange={setRange}
+          />
 
           {!d && <EmptyState>Loading…</EmptyState>}
 
@@ -204,152 +155,6 @@ export function Progress() {
             </ResponsiveContainer>
             <Legend items={[["var(--pro)", "eaten"], ["var(--text)", "target"]]} />
           </Card>
-
-          <Card>
-            <div className="mb-2 flex items-baseline justify-between">
-              <h2 className="text-sm font-medium">Weight trend</h2>
-              {rate != null && (
-                <span className="text-xs text-[var(--text-dim)]">
-                  {rate >= 0 ? "+" : ""}
-                  {rate.toFixed(2)} {imperial ? "lb" : "kg"}/wk
-                </span>
-              )}
-            </div>
-            {weightData.length < 2 ? (
-              <p className="text-xs text-[var(--text-dim)]">Log a few weigh-ins to see a trend.</p>
-            ) : (
-              <ResponsiveContainer width="100%" height={170}>
-                <ComposedChart data={weightData}>
-                  <CartesianGrid stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="date" tick={{ fontSize: 10, fill: "var(--text-dim)" }} interval="preserveStartEnd" />
-                  <YAxis
-                    yAxisId="w"
-                    tick={{ fontSize: 10, fill: "var(--text-dim)" }}
-                    width={38}
-                    domain={["dataMin - 1", "dataMax + 1"]}
-                  />
-                  {hasBf && (
-                    <YAxis
-                      yAxisId="bf"
-                      orientation="right"
-                      tick={{ fontSize: 10, fill: "var(--text-dim)" }}
-                      width={28}
-                      domain={["dataMin - 1", "dataMax + 1"]}
-                    />
-                  )}
-                  <Tooltip contentStyle={tooltipStyle} />
-                  <Scatter yAxisId="w" dataKey="raw" fill="var(--text-dim)" />
-                  <Line yAxisId="w" dataKey="trend" stroke="var(--pro)" dot={false} strokeWidth={2} />
-                  {hasBf && (
-                    <Line
-                      yAxisId="bf"
-                      dataKey="bf"
-                      stroke="var(--warn)"
-                      dot={false}
-                      strokeWidth={1.5}
-                      connectNulls
-                    />
-                  )}
-                </ComposedChart>
-              </ResponsiveContainer>
-            )}
-            {hasBf && (
-              <div className="mt-1 flex gap-4 text-[11px] text-[var(--text-dim)]">
-                <span>
-                  <span style={{ color: "var(--pro)" }}>▬</span> weight trend
-                </span>
-                <span>
-                  <span style={{ color: "var(--warn)" }}>▬</span> body fat %
-                </span>
-              </div>
-            )}
-          </Card>
-
-          {(d.muscle_trend.length > 0 || bIns?.body_latest) && (
-            <Card>
-              <div className="mb-2 flex items-baseline justify-between">
-                <h2 className="text-sm font-medium">Muscle mass trend</h2>
-                {muscleRate != null && muscleReadings >= 2 && (
-                  <span className="text-xs text-[var(--text-dim)]">
-                    {muscleRate >= 0 ? "+" : ""}
-                    {muscleRate.toFixed(2)} {imperial ? "lb" : "kg"}/wk
-                  </span>
-                )}
-              </div>
-              {muscleReadings < 2 ? (
-                <p className="text-xs text-[var(--text-dim)]">
-                  Needs a few scale readings with muscle mass in this range to show a trend.
-                </p>
-              ) : (
-                <>
-                  <ResponsiveContainer width="100%" height={170}>
-                    <ComposedChart data={muscleData}>
-                      <CartesianGrid stroke="var(--border)" vertical={false} />
-                      <XAxis dataKey="date" tick={{ fontSize: 10, fill: "var(--text-dim)" }} interval="preserveStartEnd" />
-                      <YAxis
-                        tick={{ fontSize: 10, fill: "var(--text-dim)" }}
-                        width={38}
-                        domain={["dataMin - 1", "dataMax + 1"]}
-                      />
-                      <Tooltip contentStyle={tooltipStyle} />
-                      <Scatter name="reading" dataKey="raw" fill="var(--text-dim)" />
-                      <Line name="trend" dataKey="trend" stroke="var(--pro)" dot={false} strokeWidth={2} />
-                    </ComposedChart>
-                  </ResponsiveContainer>
-                  <Legend
-                    items={[
-                      ["var(--text-dim)", "scale reading"],
-                      ["var(--pro)", `trend (${imperial ? "lb" : "kg"})`],
-                    ]}
-                  />
-                </>
-              )}
-            </Card>
-          )}
-
-          {bIns?.body_latest && (
-            <div className="pt-1">
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Body composition</h2>
-                <div className="flex gap-1 rounded-lg bg-[var(--surface-2)] p-0.5 text-[11px]">
-                  {INSIGHT_RANGES.map((r) => (
-                    <button
-                      key={r.key}
-                      onClick={() => {
-                        setBRange(r.key);
-                        setBPeriod(null);
-                      }}
-                      className={`rounded-md px-1.5 py-0.5 ${
-                        bRange === r.key
-                          ? "bg-[var(--surface)] font-medium"
-                          : "text-[var(--text-dim)]"
-                      }`}
-                    >
-                      {r.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="space-y-4">
-                <LeanFatSplit body={bIns.body} imperial={imperial} period={bPeriod} />
-                <BodyComposition
-                  key={bRange}
-                  body={bIns.body}
-                  imperial={imperial}
-                  onSelect={setBPeriod}
-                />
-                <LeanBalanceRolling body={bIns.body} />
-                <BodyFatMuscle body={bIns.body} imperial={imperial} />
-                <ScaleReadings latest={bIns.body_latest} imperial={imperial} />
-              </div>
-            </div>
-          )}
-
-          <WaistCard
-            range={bRange}
-            imperial={imperial}
-            heightCm={settings.data?.settings.height_cm ?? null}
-          />
 
           <Card>
             <h2 className="mb-2 text-sm font-medium">Target &amp; BMR over time</h2>
@@ -536,25 +341,6 @@ export function Progress() {
         </>
       )}
     </Screen>
-  );
-}
-
-const tooltipStyle = {
-  background: "var(--surface)",
-  border: "1px solid var(--border)",
-  borderRadius: 12,
-  fontSize: 12,
-};
-
-function Legend({ items }: { items: Array<[string, string]> }) {
-  return (
-    <div className="mt-1 flex gap-4 text-[11px] text-[var(--text-dim)]">
-      {items.map(([color, label]) => (
-        <span key={label}>
-          <span style={{ color }}>▬</span> {label}
-        </span>
-      ))}
-    </div>
   );
 }
 

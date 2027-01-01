@@ -316,6 +316,11 @@ export interface MuscleProgressResponse {
   sets: Array<{ date: string; muscle: string; sets: number }>; // working sets per day
 }
 
+export type BodySegmentKey = "trunk" | "left_arm" | "right_arm" | "left_leg" | "right_leg";
+
+/** Fat and muscle per body part; only from scales with hand electrodes, synced through the API. */
+export type BodySegments = Record<BodySegmentKey, { fat_kg: number | null; muscle_kg: number | null }>;
+
 export interface InsightsBodyDay {
   date: string;
   weight_kg: number | null;
@@ -331,6 +336,7 @@ export interface InsightsBodyDay {
   metabolic_age: number | null;
   skeletal_muscle_pct: number | null;
   subcutaneous_fat_pct: number | null;
+  segments: BodySegments | null;
 }
 
 export interface InsightsResponse {

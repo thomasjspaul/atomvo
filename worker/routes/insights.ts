@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { AppContext } from "../env";
 import type {
+  BodySegments,
   InsightsBodyDay,
   InsightsNutritionDay,
   InsightsResponse,
@@ -37,11 +38,31 @@ const BODY_COLS = [
   "subcutaneous_fat_pct",
 ] as const;
 
-const BODY_SELECT = `SELECT tracking_date d, ${BODY_COLS.join(", ")} FROM weights WHERE source = 'wyze_scale'`;
+const BODY_SELECT = `SELECT tracking_date d, ${BODY_COLS.join(", ")}, json_extract(raw_json, '$.measurement_data') seg FROM weights WHERE source = 'wyze_scale'`;
+
+/** Wyze's measurement_data: "all_body" is the trunk, and the fat values have no "fat" in their names. */
+function toSegments(json: unknown): BodySegments | null {
+  if (typeof json !== "string") return null;
+  const m = JSON.parse(json) as Record<string, unknown>;
+  const pos = (k: string) => {
+    const v = n(m[k]);
+    return v != null && v > 0 ? v : null; // 0 = not measured
+  };
+  const part = (k: string) => ({ fat_kg: pos(`${k}_kg`), muscle_kg: pos(`${k}_muscle_kg`) });
+  const s: BodySegments = {
+    trunk: part("all_body"),
+    left_arm: part("left_arm"),
+    right_arm: part("right_arm"),
+    left_leg: part("left_leg"),
+    right_leg: part("right_leg"),
+  };
+  return Object.values(s).some((p) => p.fat_kg != null || p.muscle_kg != null) ? s : null;
+}
 
 function toBodyDay(date: string, r: Record<string, unknown>): InsightsBodyDay {
   const row: Record<string, unknown> = { date };
   for (const c of BODY_COLS) row[c] = n(r[c]);
+  row.segments = toSegments(r.seg);
   return row as unknown as InsightsBodyDay;
 }
 

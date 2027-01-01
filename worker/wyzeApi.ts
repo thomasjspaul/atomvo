@@ -185,7 +185,8 @@ async function saveLogin(env: Env, r: WyzeReply, userId: string, phoneId: string
      ON CONFLICT (id) DO UPDATE SET access_token_enc = excluded.access_token_enc,
        refresh_token_enc = excluded.refresh_token_enc, expires_at = excluded.expires_at,
        wyze_user_id = excluded.wyze_user_id, phone_id = excluded.phone_id,
-       connected_at = excluded.connected_at, last_sync_error = NULL, refresh_lock_until = NULL`,
+       connected_at = excluded.connected_at, last_sync_error = NULL, refresh_lock_until = NULL,
+       history_synced_at = NULL`,
   )
     .bind(
       await encryptToken(env.WYZE_TOKEN_KEY!, String(r.access_token)),
@@ -210,6 +211,7 @@ export interface WyzeAuthRow {
   last_sync_at: string | null;
   last_sync_error: string | null;
   refresh_lock_until: string | null;
+  history_synced_at: string | null;
 }
 
 export const readWyzeAuth = (env: Env) =>
@@ -362,7 +364,10 @@ export interface WyzeSyncResult {
   latest: WyzeImportResult["latest"];
 }
 
-/** Fetch everything since a week before the newest stored reading, so gaps fill in. */
+/**
+ * Fetch everything since a week before the newest stored reading, so gaps fill in. The first
+ * sync of a connection goes all the way back, to add per-limb data to older export rows.
+ */
 export async function syncWyze(env: Env): Promise<WyzeSyncResult> {
   try {
     const row = await readWyzeAuth(env);
@@ -371,7 +376,8 @@ export async function syncWyze(env: Env): Promise<WyzeSyncResult> {
       "SELECT MAX(measured_at) m FROM weights WHERE source = 'wyze_scale'",
     ).first<{ m: string | null }>();
     const now = Date.now();
-    const from = Math.max(newest?.m ? Date.parse(newest.m) - OVERLAP_MS : 0, now - MAX_BACKFILL_MS);
+    const since = row.history_synced_at && newest?.m ? Date.parse(newest.m) - OVERLAP_MS : 0;
+    const from = Math.max(since, now - MAX_BACKFILL_MS);
 
     let token = await accessToken(env);
     const records: WyzeRecord[] = [];
@@ -397,7 +403,10 @@ export async function syncWyze(env: Env): Promise<WyzeSyncResult> {
       .map((r) => mapRecord(r, appTz, roll))
       .filter((r) => r != null);
     const saved = rows.length ? await saveWyzeMeasurements(env, rows) : null;
-    await env.DB.prepare("UPDATE wyze_auth SET last_sync_at = ?, last_sync_error = NULL WHERE id = 1")
+    await env.DB.prepare(
+      `UPDATE wyze_auth SET last_sync_at = ?1, last_sync_error = NULL,
+         history_synced_at = COALESCE(history_synced_at, ?1) WHERE id = 1`,
+    )
       .bind(nowIso())
       .run();
     return { new: saved?.new ?? 0, latest: saved?.latest ?? null };

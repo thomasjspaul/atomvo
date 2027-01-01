@@ -75,7 +75,7 @@ export function useMeals(date: string) {
   });
 }
 
-export function useStats(range: 14 | 30 | 90, enabled = true) {
+export function useStats(range: 14 | 30 | 90 | 180 | 365 | 730, enabled = true) {
   return useQuery({
     enabled,
     queryKey: ["stats", range],
