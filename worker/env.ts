@@ -20,6 +20,8 @@ export interface Env {
   WHOOP_CLIENT_SECRET?: string;
   /** Random string; encrypts the stored Whoop tokens. */
   WHOOP_TOKEN_KEY?: string;
+  /** Random string; encrypts the stored Wyze tokens. Unset = Wyze sync off. */
+  WYZE_TOKEN_KEY?: string;
 
   // local dev only (.dev.vars) — "1" skips Access on localhost
   DEV_BYPASS?: string;

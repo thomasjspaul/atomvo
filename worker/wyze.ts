@@ -23,7 +23,7 @@ export interface WyzeMeasurement {
   metabolic_age: number | null;
   skeletal_muscle_pct: number | null;
   subcutaneous_fat_pct: number | null;
-  raw: Record<string, string>;
+  raw: Record<string, unknown>; // the export row, or the API record
 }
 
 const MINUTE_MS = 60_000; // the export only has minute precision
@@ -166,7 +166,10 @@ const UPSERT = `INSERT INTO weights
    VALUES (${Array(VALUE_COLS.length + 6).fill("?").join(",")})
    ON CONFLICT (measured_at, source) DO UPDATE SET
      tracking_date = excluded.tracking_date,
-     raw_json = excluded.raw_json,
+     -- an API record also holds the per-limb numbers, so an export row never replaces it
+     raw_json = CASE WHEN json_extract(weights.raw_json, '$.measure_ts') IS NOT NULL
+                      AND json_extract(excluded.raw_json, '$.measure_ts') IS NULL
+                     THEN weights.raw_json ELSE excluded.raw_json END,
      ${VALUE_COLS.map((c) => `${c} = COALESCE(excluded.${c}, weights.${c})`).join(",\n     ")}`;
 
 export async function importWyze(env: Env, bytes: Uint8Array): Promise<WyzeImportResult> {
@@ -177,8 +180,15 @@ export async function importWyze(env: Env, bytes: Uint8Array): Promise<WyzeImpor
   const { rows, error } = parseWyzeRows(bytes, appTz, roll);
   if (error) throw new Error(error);
   if (!rows.length) throw new Error("no readings found in the spreadsheet");
+  return saveWyzeMeasurements(env, rows);
+}
 
-  // de-dup within the file by measured_at (latest kept), then classify new/existing
+/** Upsert readings from either path (export or API), keyed by the minute they were taken. */
+export async function saveWyzeMeasurements(
+  env: Env,
+  rows: WyzeMeasurement[],
+): Promise<WyzeImportResult> {
+  // de-dup within the batch by measured_at (latest kept), then classify new/existing
   const byKey = new Map(rows.map((r) => [r.measured_at, r]));
   const uniq = [...byKey.values()];
   const known = new Set<string>();

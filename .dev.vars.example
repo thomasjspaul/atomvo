@@ -5,5 +5,7 @@ INGEST_SHARED_SECRET=generate-a-long-random-string
 # WHOOP_CLIENT_ID=
 # WHOOP_CLIENT_SECRET=
 # WHOOP_TOKEN_KEY=generate-a-long-random-string
+# Optional Wyze scale sync (see README → Wyze scale sync). Leave unset to hide it.
+# WYZE_TOKEN_KEY=generate-a-long-random-string
 # Skip Cloudflare Access for localhost requests. Local dev only — never set in wrangler.jsonc.
 DEV_BYPASS=1

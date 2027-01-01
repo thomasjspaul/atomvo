@@ -9,6 +9,11 @@ import {
   useWhoopDisconnect,
   useWhoopStatus,
   useWhoopSync,
+  useWyzeConnect,
+  useWyzeConnectCode,
+  useWyzeDisconnect,
+  useWyzeStatus,
+  useWyzeSync,
 } from "../lib/queries";
 import { Button, Card, Field, Select, Spinner, TextInput } from "../components/ui";
 import { Screen } from "../App";
@@ -16,6 +21,7 @@ import { calendarDate, cmToFtIn, displayWeight, ftInToCm, syncedAt } from "../li
 import { LIFT_GOALS, LIFT_GOAL_INFO } from "../../shared/liftGoals";
 import { START_PAGE_OPTIONS } from "../lib/startPage";
 import type { Settings as SettingsT } from "../types";
+import type { WyzeCodeTicket } from "../../shared/types";
 
 const TIMEZONES = [
   { v: "America/Halifax", label: "Atlantic (Halifax)" },
@@ -531,6 +537,8 @@ export function Settings() {
           </p>
         </Card>
 
+        <WyzeSyncCard />
+
         <WyzeImportCard />
 
         <WhoopConnectCard />
@@ -546,6 +554,167 @@ export function Settings() {
         </Button>
       </div>
     </Screen>
+  );
+}
+
+/** Wyze login: connect once, then weigh-ins sync by themselves. */
+function WyzeSyncCard() {
+  const status = useWyzeStatus();
+  const connect = useWyzeConnect();
+  const confirm = useWyzeConnectCode();
+  const sync = useWyzeSync();
+  const disc = useWyzeDisconnect();
+  const [f, setF] = useState({ email: "", password: "", key_id: "", api_key: "" });
+  const [ticket, setTicket] = useState<WyzeCodeTicket | null>(null);
+  const [code, setCode] = useState("");
+  const [confirmOff, setConfirmOff] = useState(false);
+
+  const s = status.data;
+  if (!s || !s.configured) return null; // no WYZE_TOKEN_KEY on this instance
+
+  const clear = () => {
+    setF({ email: "", password: "", key_id: "", api_key: "" });
+    setTicket(null);
+    setCode("");
+  };
+  const field = (k: keyof typeof f) => ({
+    value: f[k],
+    onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }),
+  });
+  const err = (ticket ? confirm.error : connect.error) as Error | null;
+
+  return (
+    <Card className="space-y-2 text-sm">
+      <h2 className="text-sm font-semibold">Wyze scale sync</h2>
+      {s.connected && (
+        <>
+          <Row label="Status">{s.needs_login ? "login needed" : "connected ✓"}</Row>
+          <Row label="Last sync">{s.last_sync_at ? syncedAt(s.last_sync_at) : "not yet"}</Row>
+          <Row label="Latest weigh-in">
+            {s.latest_reading_at ? syncedAt(s.latest_reading_at) : "none"}
+          </Row>
+          {s.last_sync_error && (
+            <p className="text-[11px] text-[var(--warn)]">{s.last_sync_error}</p>
+          )}
+        </>
+      )}
+      {s.connected && !s.needs_login ? (
+        <>
+          <p className="text-[11px] text-[var(--text-dim)]">
+            Syncs in the background whenever you open the app (at most every 15 minutes) and once a
+            night. This uses the Wyze app's own service, which Wyze could change; the export below
+            still works if it does.
+          </p>
+          <div className="flex gap-2">
+            <Button
+              variant="subtle"
+              className="flex-1"
+              disabled={sync.isPending}
+              onClick={() => sync.mutate()}
+            >
+              {sync.isPending ? <Spinner /> : "Sync now"}
+            </Button>
+            {confirmOff ? (
+              <Button
+                variant="subtle"
+                className="text-[var(--warn)]"
+                disabled={disc.isPending}
+                onClick={() => disc.mutate(undefined, { onSettled: () => setConfirmOff(false) })}
+              >
+                {disc.isPending ? <Spinner /> : "Confirm disconnect"}
+              </Button>
+            ) : (
+              <Button variant="subtle" onClick={() => setConfirmOff(true)}>
+                Disconnect
+              </Button>
+            )}
+          </div>
+          {sync.isError && (
+            <p className="text-[11px] text-[var(--warn)]">{(sync.error as Error).message}</p>
+          )}
+          {sync.data && (
+            <p className="text-[11px] text-[var(--text-dim)]">
+              {sync.data.new === 0
+                ? "Up to date, no new weigh-ins."
+                : `Added ${sync.data.new} new weigh-in${sync.data.new === 1 ? "" : "s"}.`}
+            </p>
+          )}
+        </>
+      ) : (
+        <form
+          className="space-y-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ticket) {
+              confirm.mutate(
+                { email: f.email, password: f.password, code, ticket },
+                { onSuccess: clear },
+              );
+            } else {
+              connect.mutate(f, {
+                onSuccess: (r) => (r.status === "code" ? setTicket(r.ticket) : clear()),
+              });
+            }
+          }}
+        >
+          {ticket ? (
+            <Field
+              label={
+                ticket.mfa_type === "PrimaryPhone"
+                  ? "Code Wyze texted you"
+                  : "Code from your authenticator app"
+              }
+            >
+              <TextInput
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                required
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </Field>
+          ) : (
+            <>
+              <p className="text-[11px] text-[var(--text-dim)]">
+                Log in once and weigh-ins sync by themselves. Your password and API key are used for
+                this login only and are not stored. The app keeps an encrypted token, which can reach
+                your whole Wyze account; it is only used to read the scale.
+              </p>
+              <Field label="Wyze email">
+                <TextInput type="email" autoComplete="off" required {...field("email")} />
+              </Field>
+              <Field label="Wyze password">
+                <TextInput type="password" autoComplete="off" required {...field("password")} />
+              </Field>
+              <Field label="Key ID">
+                <TextInput autoComplete="off" required {...field("key_id")} />
+              </Field>
+              <Field label="API key" hint="From developer-api-console.wyze.com">
+                <TextInput type="password" autoComplete="off" required {...field("api_key")} />
+              </Field>
+            </>
+          )}
+          <div className="flex gap-2">
+            <Button type="submit" className="flex-1" disabled={connect.isPending || confirm.isPending}>
+              {connect.isPending || confirm.isPending ? (
+                <Spinner />
+              ) : ticket ? (
+                "Confirm code"
+              ) : (
+                "Connect Wyze"
+              )}
+            </Button>
+            {ticket && (
+              <Button type="button" variant="subtle" onClick={clear}>
+                Start over
+              </Button>
+            )}
+          </div>
+          {err && <p className="text-[11px] text-[var(--warn)]">{err.message}</p>}
+        </form>
+      )}
+    </Card>
   );
 }
 

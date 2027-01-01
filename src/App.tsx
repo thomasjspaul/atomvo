@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router"
 import { BottomNav } from "./components/BottomNav";
 import { LogMealSheet } from "./screens/LogMeal";
 import { Today } from "./screens/Today";
-import { useActiveWorkout, useSettings, useWhoopAutoSync } from "./lib/queries";
+import { useActiveWorkout, useAutoSync, useSettings } from "./lib/queries";
 import { rememberedStartPage, rememberStartPage, startPath } from "./lib/startPage";
 
 const History = lazy(() => import("./screens/History").then((m) => ({ default: m.History })));
@@ -22,7 +22,7 @@ export function App() {
   const [logOpen, setLogOpen] = useState(false);
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  useWhoopAutoSync();
+  useAutoSync();
   const startPage = useSettings().data?.settings.start_page;
   useEffect(() => {
     if (startPage) rememberStartPage(startPage);

@@ -7,6 +7,7 @@
 import type { Env } from "./env";
 import { effectiveTimezone, getSettings, nowIso, rolloverHour } from "./db";
 import { trackingDate } from "./time";
+import { b64, decryptToken, encryptToken } from "./tokenCrypto";
 
 const AUTH_URL = "https://api.prod.whoop.com/oauth/oauth2/auth";
 const TOKEN_URL = "https://api.prod.whoop.com/oauth/oauth2/token";
@@ -24,33 +25,8 @@ export const whoopConfigured = (env: Env) =>
 
 // ---- token encryption (AES-GCM, key derived from the WHOOP_TOKEN_KEY secret) ----
 
-async function aesKey(env: Env): Promise<CryptoKey> {
-  const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.WHOOP_TOKEN_KEY!));
-  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
-}
-const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
-const unb64 = (s: string) => Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
-
-async function encrypt(env: Env, plain: string): Promise<string> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(
-    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesKey(env), new TextEncoder().encode(plain)),
-  );
-  const out = new Uint8Array(iv.length + ct.length);
-  out.set(iv);
-  out.set(ct, iv.length);
-  return b64(out);
-}
-
-async function decrypt(env: Env, enc: string): Promise<string> {
-  const all = unb64(enc);
-  const pt = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: all.slice(0, 12) },
-    await aesKey(env),
-    all.slice(12),
-  );
-  return new TextDecoder().decode(pt);
-}
+const encrypt = (env: Env, plain: string) => encryptToken(env.WHOOP_TOKEN_KEY!, plain);
+const decrypt = (env: Env, enc: string) => decryptToken(env.WHOOP_TOKEN_KEY!, enc);
 
 // ---- OAuth ----
 

@@ -170,6 +170,26 @@ Upload the Wyze `.xlsx` export in Settings, or email it to `scale@<your-domain>`
 needs a Cloudflare Email Routing rule set to **Send to Worker**, and only accepts mail from Wyze
 domains.
 
+## Wyze scale sync (unofficial API)
+
+Optional. Weigh-ins sync by themselves, with no exports. Wyze has no public scale API, so this uses
+the service behind the Wyze app, as Home Assistant does. Wyze can change it without notice; the
+export above keeps working and both fill the same rows. Tested with a Scale BodyScan; the original
+Wyze Scale (`JA.SC*`) uses a different service and isn't supported.
+
+1. Create an API key at [developer-api-console.wyze.com](https://developer-api-console.wyze.com/).
+   Wyze allows one key per account, and it can be shared with Home Assistant.
+2. Set the secret that encrypts the stored tokens (for a second instance, add `--env <name>`):
+   ```sh
+   openssl rand -base64 32 | npx wrangler secret put WYZE_TOKEN_KEY
+   ```
+3. In the app: Settings → *Wyze scale sync*. Log in, with a 2FA code if your account uses one.
+
+The password and API key are used for that login only and never stored. The token that is stored
+(encrypted) covers the whole Wyze account, including cameras and locks; the Worker only reads scale
+records with it. It syncs when the app opens (at most every 15 minutes) and in the daily cron. If
+Wyze rejects the token, Settings asks you to log in again. With no `WYZE_TOKEN_KEY` the card is hidden.
+
 ## Whoop sync (API)
 
 Optional. With it, Whoop workouts, day strain, recovery and calories burned sync by themselves, and
@@ -210,7 +230,7 @@ With no `WHOOP_*` secrets the card is hidden and nothing runs.
 
 ## Cron (UTC)
 
-- `0 9 * * *`: Whoop catch-up sync (if connected), then the daily adaptive-target recompute.
+- `0 9 * * *`: Whoop and Wyze catch-up syncs (if connected), then the daily adaptive-target recompute.
 - `15 9 * * *`: delete R2 photos older than 30 days.
 
 ## Project layout

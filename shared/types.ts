@@ -394,6 +394,27 @@ export interface WhoopStatus {
   latest_cycle_date: string | null;
 }
 
+/** GET /api/wyze/status */
+export interface WyzeStatus {
+  configured: boolean; // WYZE_TOKEN_KEY is set
+  connected: boolean;
+  needs_login: boolean; // connected once, but Wyze no longer accepts the saved login
+  last_sync_at: string | null;
+  last_sync_error: string | null;
+  latest_reading_at: string | null; // from either the sync or an export
+}
+
+/** Carried by the browser between the password step and the 2FA step; nothing is stored. */
+export interface WyzeCodeTicket {
+  mfa_type: "TotpVerificationCode" | "PrimaryPhone";
+  verification_id: string;
+  user_id: string;
+  phone_id: string;
+}
+
+/** POST /api/wyze/connect and /connect/code */
+export type WyzeConnectResult = { status: "connected" } | { status: "code"; ticket: WyzeCodeTicket };
+
 export interface WhoopImportResult {
   files: Record<
     "cycles" | "sleeps" | "workouts" | "journal",

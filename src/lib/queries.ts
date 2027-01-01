@@ -45,7 +45,10 @@ import type {
   WorkoutSessionDetail,
   WorkoutTemplate,
   WorkoutTemplatesResponse,
+  WyzeCodeTicket,
+  WyzeConnectResult,
   WyzeImportResult,
+  WyzeStatus,
 } from "../types";
 
 type TemplateItemInput = {
@@ -268,24 +271,27 @@ export function useWhoopSync() {
   });
 }
 
+const WHOOP_KEYS = ["whoop-status", "day", "stats", "insights", "cardio"];
+const WYZE_KEYS = ["wyze-status", "day", "stats", "insights", "settings", "weights", "weight-trend"];
+
 /**
  * On app open and whenever it returns to the foreground, ask the Worker to sync
- * Whoop (it only does so if the last sync is 15+ min old), then refresh the
- * Whoop-backed queries once the background sync has had time to finish.
+ * (it only does so if the last sync is 15+ min old), then refresh the queries
+ * that use the data once the background sync has had time to finish.
  */
-export function useWhoopAutoSync() {
+function useSyncOnOpen(path: string, keys: string[]) {
   const qc = useQueryClient();
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const touch = () => {
       if (document.visibilityState !== "visible") return;
       api
-        .post<{ started: boolean }>("/api/whoop/touch")
+        .post<{ started: boolean }>(path)
         .then((r) => {
           if (!r.started) return;
           clearTimeout(timer);
           timer = setTimeout(() => {
-            for (const k of ["whoop-status", "day", "stats", "insights", "cardio"]) {
+            for (const k of keys) {
               qc.invalidateQueries({ queryKey: [k] });
             }
           }, 20_000);
@@ -298,7 +304,12 @@ export function useWhoopAutoSync() {
       document.removeEventListener("visibilitychange", touch);
       clearTimeout(timer);
     };
-  }, [qc]);
+  }, [qc, path, keys]);
+}
+
+export function useAutoSync() {
+  useSyncOnOpen("/api/whoop/touch", WHOOP_KEYS);
+  useSyncOnOpen("/api/wyze/touch", WYZE_KEYS);
 }
 
 export function useWhoopDisconnect() {
@@ -319,6 +330,52 @@ export function useImportWyze() {
         qc.invalidateQueries({ queryKey: [k] });
       }
     },
+  });
+}
+
+export function useWyzeStatus() {
+  return useQuery({
+    queryKey: ["wyze-status"],
+    queryFn: () => api.get<WyzeStatus>("/api/wyze/status"),
+  });
+}
+
+/** Password step, then (with 2FA) the code step. Nothing typed here is cached or stored. */
+export function useWyzeConnect() {
+  const qc = useQueryClient();
+  return useMutation({
+    gcTime: 0,
+    mutationFn: (b: { email: string; password: string; key_id: string; api_key: string }) =>
+      api.post<WyzeConnectResult>("/api/wyze/connect", b),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["wyze-status"] }),
+  });
+}
+
+export function useWyzeConnectCode() {
+  const qc = useQueryClient();
+  return useMutation({
+    gcTime: 0,
+    mutationFn: (b: { email: string; password: string; code: string; ticket: WyzeCodeTicket }) =>
+      api.post<WyzeConnectResult>("/api/wyze/connect/code", b),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["wyze-status"] }),
+  });
+}
+
+export function useWyzeSync() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<{ new: number }>("/api/wyze/sync"),
+    onSettled: () => {
+      for (const k of WYZE_KEYS) qc.invalidateQueries({ queryKey: [k] });
+    },
+  });
+}
+
+export function useWyzeDisconnect() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<{ ok: true }>("/api/wyze/disconnect"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["wyze-status"] }),
   });
 }
 
