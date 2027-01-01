@@ -5,8 +5,8 @@ A self-hosted, mobile-first food and fitness tracker. It's a PWA on **Cloudflare
 
 - Log meals by photo, text, barcode or favourite. Cohere estimates calories and macros.
 - An AI coach comments after each log, against a protein-first, adaptive calorie target.
-- Weight and body composition come from manual entry, an Android Health Connect webhook,
-  or a Wyze scale export (upload or email). Whoop data can be imported too.
+- Weight and body composition come from manual entry,
+  a Wyze scale (automatic sync, or its export by upload or email). Whoop data can be imported too.
 - Gym tab: templates, live sessions, progress and muscle-balance views.
 
 **Every deployment is your own.** You run it on your Cloudflare account with your own
@@ -63,7 +63,7 @@ npx wrangler login
 npx wrangler d1 create food-tracker-db           # put the database_id into wrangler.jsonc
 npx wrangler r2 bucket create food-tracker-photos
 npx wrangler secret put COHERE_API_KEY
-npx wrangler secret put INGEST_SHARED_SECRET     # a long random string
+npx wrangler secret put INGEST_SHARED_SECRET     # optional: lets a script POST weigh-ins to /api/ingest/weight
 ```
 
 In `wrangler.jsonc`, set `routes` to your custom domain (it must be a zone on this account),
@@ -81,8 +81,8 @@ Zero Trust → Access → Applications → Add → **Self-hosted**:
 Until both are set, the deployed Worker returns **503 on every `/api` call**. It won't serve
 data without Access.
 
-Also add **Bypass → Everyone** applications for `<domain>/pwa` (so the install manifest and
-icons load), and for `<domain>/api/ingest` if you use the Health Connect webhook.
+Also add a **Bypass → Everyone** application for `<domain>/pwa`, so the install manifest and
+icons load.
 
 #### Sharing with a trainer
 
@@ -136,33 +136,11 @@ template.
 2. `npx wrangler d1 create food-tracker-<name>-db` and
    `npx wrangler r2 bucket create food-tracker-<name>-photos`, then fill in `env.<name>`.
 3. Create an Access app for their domain (Allow → their email) and put the AUD in
-   `env.<name>.vars.ACCESS_AUD`. Add the Bypass apps described in step 2 above.
+   `env.<name>.vars.ACCESS_AUD`. Add the Bypass app described in step 2 above.
 4. Secrets: `npx cross-env CLOUDFLARE_ENV=<name> wrangler secret put COHERE_API_KEY` (and the
    same for `INGEST_SHARED_SECRET`).
 5. Add `{"env":"<name>","name":"<App name>"}` to the `DEPLOY_TARGETS` secret. To deploy by hand instead,
    run `npx cross-env CLOUDFLARE_ENV=<name> VITE_APP_NAME="<App name>" npm run deploy`.
-
-## Auto weight sync (Health Connect)
-
-A PWA can't read Android Health Connect, so a small bridge app forwards the data.
-
-1. Install **Health Connect Webhook** (`com.hcwebhook.app`,
-   [source](https://github.com/mcnaveen/health-connect-webhook)).
-2. Grant it Health Connect **read** access for Weight, Body Fat, Lean Body Mass, Active Calories,
-   Total Calories, Steps and Basal Metabolic Rate.
-3. Webhook URL: `https://<your-domain>/api/ingest/hc/<INGEST_SHARED_SECRET>`. Schedule it for
-   08:00 and 21:00, or every 60 minutes.
-
-The secret in the URL path is the credential, because the app can't send custom headers.
-
-The Worker maps the data like this:
-- `weight` / `body_fat` / `lean_body_mass` become `weights` rows. Body fat is paired with each
-  weigh-in within ±5 minutes.
-- `active_calories` / `total_calories` / `steps` / `basal_metabolic_rate` become one
-  `daily_energy` row per tracking day. Under Settings → *Expenditure estimate*, choose
-  **Tracked** to base the calorie target on the rolling average.
-
-Records older than 14 days (weight) or 21 days (energy) are skipped. Re-sends are idempotent.
 
 ## Wyze scale import
 

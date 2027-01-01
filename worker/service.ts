@@ -53,7 +53,7 @@ export async function latestWeightKg(env: Env): Promise<number | null> {
   return r ? r.weight_kg : null;
 }
 
-/** Most recent measured BMR, from either a weigh-in row or a Health Connect day. */
+/** Most recent measured BMR, from either a weigh-in row or a daily_energy row (older Health Connect syncs). */
 export async function latestScaleBmr(env: Env): Promise<number | null> {
   const [w, e] = await Promise.all([
     env.DB.prepare(
@@ -90,7 +90,7 @@ export async function mifflinBmr(env: Env, s: Settings): Promise<number | null> 
  * (`bmr_mode`) — no silent fallback between them:
  *   'manual'     -> the number typed in Settings (`bmr_kcal`)
  *   'calculated' -> Mifflin-St Jeor from the profile + latest weight
- *   'synced'     -> the latest scale / Health Connect BMR
+ *   'synced'     -> the latest scale BMR
  */
 export async function effectiveBmr(env: Env, s: Settings): Promise<number | null> {
   switch (s.bmr_mode) {

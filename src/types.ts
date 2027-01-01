@@ -23,7 +23,6 @@ export interface SettingsResponse {
     scale_bmr: number | null;
     effective_bmr: number | null;
   };
-  ingest: { url: string; configured: boolean };
   ai_configured: boolean;
 }
 

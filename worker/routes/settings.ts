@@ -36,11 +36,6 @@ settings.get("/", async (c) => {
       scale_bmr: scaleBmr,
       effective_bmr: await effectiveBmr(c.env, s),
     },
-    ingest: {
-      // shown read-only in Settings so HA can be wired up
-      url: "/api/ingest/weight",
-      configured: Boolean(c.env.INGEST_SHARED_SECRET),
-    },
     ai_configured: Boolean(c.env.COHERE_API_KEY),
   });
 });

@@ -141,7 +141,7 @@ export function Settings() {
             </p>
           )}
           <p className="text-[11px] text-[var(--text-dim)]">
-            Or auto-sync from Health Connect — see below.
+            Or sync your Wyze scale — see below.
           </p>
         </Card>
 
@@ -243,8 +243,8 @@ export function Settings() {
             {s.bmr_mode === "synced" && (
               <p className="mt-2 text-[11px] text-[var(--text-dim)]">
                 {d.scale_bmr
-                  ? `From your scale / Health Connect: ${Math.round(d.scale_bmr)} kcal. Refreshes on the next sync.`
-                  : "No scale / Health Connect BMR synced yet — see “Auto weight sync” below."}
+                  ? `From your scale: ${Math.round(d.scale_bmr)} kcal. Refreshes on the next sync.`
+                  : "No scale BMR yet — sync or import your Wyze scale below."}
               </p>
             )}
           </div>
@@ -514,29 +514,6 @@ export function Settings() {
           </label>
         </Card>
 
-        <Card className="space-y-2 text-sm">
-          <h2 className="text-sm font-semibold">Auto weight sync (Health Connect)</h2>
-          <p className="text-[11px] text-[var(--text-dim)]">
-            The Wyze Body Scan syncs to Android Health Connect. Install the{" "}
-            <b>Health Connect Webhook</b> app (<code>com.hcwebhook.app</code>), grant it read access
-            to Weight, Body Fat, Active/Total Calories &amp; Steps, and point its webhook at:
-          </p>
-          <Row label="Webhook URL">
-            <code className="text-[11px] break-all">
-              {window.location.origin}/api/ingest/hc/&lt;ingest-secret&gt;
-            </code>
-          </Row>
-          <Row label="Status">
-            {q.data.ingest.configured ? "ingest secret set ✓" : "set INGEST_SHARED_SECRET"}
-          </Row>
-          <p className="text-[11px] text-[var(--text-dim)]">
-            Schedule it for 08:00 &amp; 21:00 (or a 60-min interval). Needs a Cloudflare Access{" "}
-            <b>Bypass</b> policy on <code>/api/ingest/*</code>. Calories-burned + steps show on
-            Today; set “Expenditure estimate” to <b>Tracked</b> to target off them. Manual weight
-            entry above always works too.
-          </p>
-        </Card>
-
         <WyzeSyncCard />
 
         <WyzeImportCard />
@@ -732,8 +709,7 @@ function WyzeImportCard() {
         Full body-composition history. In the Wyze app: <b>Account → Wyze Scale → data
         export</b>. Upload the <code>.xlsx</code> here, or email it to{" "}
         <code>scale@{window.location.hostname}</code> (accepted only from <code>wyzescale@wyze.com</code>;
-        needs a Cloudflare Email Routing rule → Send to Worker). Re-importing is safe; Wyze
-        readings supersede the Health-Connect-synced ones.
+        needs a Cloudflare Email Routing rule → Send to Worker). Re-importing is safe.
       </p>
       <input
         type="file"

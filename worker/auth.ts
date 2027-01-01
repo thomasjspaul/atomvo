@@ -91,9 +91,8 @@ export function timingSafeEqual(a: string, b: string): boolean {
 }
 
 /**
- * Machine-to-machine auth for `POST /api/ingest/weight` (curl / manual testing).
- * Checks the `X-Ingest-Secret` header. The Health Connect webhook app can't send
- * headers — it uses the URL-token route instead (see routes/ingest.ts).
+ * Machine-to-machine auth for `POST /api/ingest/weight` (Home Assistant, scripts).
+ * Checks the `X-Ingest-Secret` header.
  */
 export const ingestAuth = createMiddleware<AppContext>(async (c, next) => {
   const expected = c.env.INGEST_SHARED_SECRET;

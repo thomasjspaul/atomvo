@@ -10,8 +10,9 @@ shared service. Protection comes from:
 
 - **Cloudflare Access** in front of the app, plus in-Worker JWT verification
   (`worker/auth.ts`). The Worker fails closed (503) if Access isn't configured.
-- `/api/ingest/hc/<secret>` is the only route meant to bypass Access; it requires the
-  `INGEST_SHARED_SECRET` and is compared in constant time.
+- `/api/ingest/weight` also requires the `INGEST_SHARED_SECRET` header, compared in constant
+  time. `/api/share/<token>` is the only data route meant to bypass Access: read-only, and the
+  random token in the link is the credential.
 - Inbound email import only accepts Wyze sender domains.
 
 Never commit `wrangler.jsonc`, `.dev.vars`, or any API keys — they are git-ignored.

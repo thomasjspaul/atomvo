@@ -183,7 +183,7 @@ export interface DayEnergy {
   burned_kcal: number | null; // total_kcal, else active_kcal + resting BMR, else BMR (assumed floor)
   net_kcal: number | null; // intake − burned_kcal
   basis: "measured" | "estimated"; // 'estimated' = no activity synced, burn assumed = BMR
-  updated_at: string | null; // last Health Connect sync for this day
+  updated_at: string | null; // last energy sync for this day
 }
 
 export interface StatsResponse {

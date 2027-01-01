@@ -18,7 +18,7 @@ import { memory } from "./routes/memory";
 import { settings } from "./routes/settings";
 import { hydration } from "./routes/hydration";
 import { whoopImport } from "./routes/import";
-import { ingest, hcIngest } from "./routes/ingest";
+import { ingest } from "./routes/ingest";
 import { whoop, whoopWebhook } from "./routes/whoop";
 import { wyze } from "./routes/wyze";
 import { gyms } from "./routes/gyms";
@@ -32,10 +32,6 @@ const app = new Hono<AppContext>();
 app.get("/api/health", (c) =>
   c.json({ ok: true, ai: Boolean(c.env.COHERE_API_KEY), time: new Date().toISOString() }),
 );
-
-// Health Connect webhook bridge — URL-token auth, no middleware. Must be
-// registered before the /api/ingest sub-app and the Access-guarded /api.
-app.route("/api/ingest/hc", hcIngest);
 
 // Whoop webhook: signed by Whoop (HMAC), no Access login. Needs an Access Bypass
 // rule for this path. Registered before the Access-guarded /api.
