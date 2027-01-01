@@ -514,9 +514,15 @@ workouts.patch("/:id/exercises/:exId", async (c) => {
   }
   // A swapped exercise is a different machine, so the mark doesn't carry over.
   const swapped = b.name !== undefined || b.catalog_id !== undefined;
-  if (b.weight_off !== undefined || swapped) {
-    fields.push("weight_off = ?");
-    vals.push(b.weight_off !== undefined && bool(b.weight_off) ? 1 : 0);
+  if (b.weight_off !== undefined || b.machine !== undefined || swapped) {
+    // A machine name only means something on a marked exercise, so naming one marks it.
+    const machine = b.machine ? String(b.machine).trim().replace(/\s+/g, " ").slice(0, 60) : "";
+    const off =
+      b.weight_off !== undefined
+        ? bool(b.weight_off)
+        : !swapped && (machine !== "" || Number(ex.weight_off) === 1);
+    fields.push("weight_off = ?", "machine = ?");
+    vals.push(off ? 1 : 0, off && machine ? machine : null);
   }
 
   let reResolved: Awaited<ReturnType<typeof resolveExercise>> | null = null;

@@ -96,6 +96,7 @@ export type ViewableSession = Pick<
     id: string;
     name: string;
     weight_off: boolean;
+    machine?: string | null; // never sent to a share link: it may say where the user trains
     sets: Array<ExercisePerformedSet & { id: string }>;
   }>;
 };
@@ -108,7 +109,7 @@ export function sessionToPlainText(session: ViewableSession, imperial: boolean):
   for (const ex of session.exercises) {
     if (!ex.sets.length) continue;
     lines.push("");
-    lines.push(ex.weight_off ? `${ex.name} (weight felt off)` : ex.name);
+    lines.push(ex.weight_off ? `${ex.name} (weight felt off${ex.machine ? `: ${ex.machine}` : ""})` : ex.name);
     for (const s of ex.sets) {
       const label = s.is_warmup ? "W" : String(s.set_number);
       lines.push(`${label}. ${setSummary(s, imperial)}`);

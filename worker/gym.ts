@@ -130,19 +130,22 @@ export async function lastPerformance(
     catalogId: string | null;
     beforeDate: string;
     excludeSessionId?: string | null;
-    /** Compare like with like: only sets whose "weight feels off" mark is the same. */
+    /** Compare like with like: only sets with the same "weight feels off" mark and machine name. */
     weightOff: boolean;
+    machine?: string | null;
   },
 ): Promise<LastExercisePerformance | null> {
   const catId = opts.catalogId ?? null;
   const exclude = opts.excludeSessionId ?? null;
   const off = opts.weightOff ? 1 : 0;
+  const machine = opts.machine ?? "";
 
   const sess = await env.DB.prepare(
     `SELECT s.id AS id, s.tracking_date AS tracking_date
        FROM workout_sets st
        JOIN workout_sessions s ON s.id = st.session_id
        JOIN workout_exercises we ON we.id = st.workout_exercise_id AND we.weight_off = ?
+        AND COALESCE(we.machine, '') = ? COLLATE NOCASE
       WHERE (st.norm_name = ? OR (? IS NOT NULL AND st.catalog_id = ?))
         AND s.status = 'finished'
         AND s.tracking_date < ?
@@ -150,7 +153,7 @@ export async function lastPerformance(
       ORDER BY s.tracking_date DESC, s.started_at DESC
       LIMIT 1`,
   )
-    .bind(off, opts.normName, catId, catId, opts.beforeDate, exclude, exclude)
+    .bind(off, machine, opts.normName, catId, catId, opts.beforeDate, exclude, exclude)
     .first<{ id: string; tracking_date: string }>();
   if (!sess) return null;
 
@@ -158,10 +161,11 @@ export async function lastPerformance(
     `SELECT st.set_number, st.weight_kg, st.reps, st.rpe, st.is_warmup
        FROM workout_sets st
        JOIN workout_exercises we ON we.id = st.workout_exercise_id AND we.weight_off = ?
+        AND COALESCE(we.machine, '') = ? COLLATE NOCASE
       WHERE st.session_id = ? AND (st.norm_name = ? OR (? IS NOT NULL AND st.catalog_id = ?))
       ORDER BY st.set_number`,
   )
-    .bind(off, sess.id, opts.normName, catId, catId)
+    .bind(off, machine, sess.id, opts.normName, catId, catId)
     .all<Record<string, unknown>>();
 
   const sets: ExercisePerformedSet[] = setsRes.results.map((r) => ({
@@ -361,6 +365,16 @@ export async function sessionDetail(
     }
   }
 
+  // Names given to machines that feel off, to offer as quick picks.
+  const machineRows = await env.DB.prepare(
+    `SELECT we.norm_name, we.catalog_id, we.machine, MAX(ws.tracking_date) AS used
+       FROM workout_exercises we
+       JOIN workout_sessions ws ON ws.id = we.session_id
+      WHERE we.machine IS NOT NULL
+      GROUP BY we.norm_name, we.catalog_id, we.machine
+      ORDER BY used DESC`,
+  ).all<{ norm_name: string; catalog_id: string | null; machine: string }>();
+
   const exercises: WorkoutExercise[] = await Promise.all(
     exRes.results.map(async (r): Promise<WorkoutExercise> => {
       const exId = String(r.id);
@@ -369,6 +383,7 @@ export async function sessionDetail(
       const pending = Number(r.slot_pending ?? 0) === 1;
       const slot = parseSessionSlot(r.slot_json);
       const weightOff = Number(r.weight_off ?? 0) === 1;
+      const machine = r.machine == null ? null : String(r.machine);
       const [last, extra] = await Promise.all([
         pending
           ? Promise.resolve(null)
@@ -378,6 +393,7 @@ export async function sessionDetail(
               beforeDate: addDays(session.tracking_date, 1),
               excludeSessionId: sessionId,
               weightOff,
+              machine,
             }),
         catalogExtras(env, catalogId),
       ]);
@@ -430,6 +446,12 @@ export async function sessionDetail(
         slot_pending: pending && slot != null,
         slot_last: r.slot_key == null ? null : (slotLast.get(String(r.slot_key)) ?? null),
         weight_off: weightOff,
+        machine,
+        machines: machineRows.results
+          .filter((m) => m.norm_name === normName || (catalogId && m.catalog_id === catalogId))
+          .map((m) => m.machine)
+          .filter((m, i, all) => all.findIndex((x) => x.toLowerCase() === m.toLowerCase()) === i)
+          .slice(0, 8),
       };
     }),
   );

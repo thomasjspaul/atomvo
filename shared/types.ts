@@ -535,6 +535,10 @@ export interface WorkoutExercise {
   slot_last: { name: string; catalog_id: string | null; tracking_date: string } | null;
   /** The weight felt off on this machine, so its numbers don't compare with other machines. */
   weight_off: boolean;
+  /** Which machine, when the weight feels off; each name keeps its own "last time". */
+  machine: string | null;
+  /** Machine names used before for this exercise, most recent first. */
+  machines: string[];
 }
 
 export interface WorkoutSession {

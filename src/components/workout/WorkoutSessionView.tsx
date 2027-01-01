@@ -60,7 +60,9 @@ export function WorkoutSessionView({
             <div className="font-medium">
               {ex.name}
               {ex.weight_off && (
-                <span className="ml-1.5 text-[11px] font-normal text-[var(--warn)]">weight felt off</span>
+                <span className="ml-1.5 text-[11px] font-normal text-[var(--warn)]">
+                  weight felt off{ex.machine && ` · ${ex.machine}`}
+                </span>
               )}
             </div>
             {ex.sets.length ? (

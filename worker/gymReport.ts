@@ -29,6 +29,7 @@ type SetRow = {
   rpe: number | null;
   is_warmup: boolean;
   weight_off: boolean; // kept out of records and top weights
+  machine: string | null;
 };
 
 const unit = (imperial: boolean) => (imperial ? "lb" : "kg");
@@ -50,7 +51,7 @@ export async function buildGymReport(env: Env, o: Opts): Promise<GymReport> {
     env.DB.prepare(
       `SELECT st.session_id, st.workout_exercise_id, st.norm_name, st.set_number,
               st.weight_kg, st.reps, st.rpe, st.is_warmup, s.tracking_date,
-              COALESCE(we.weight_off, 0) AS weight_off,
+              COALESCE(we.weight_off, 0) AS weight_off, we.machine,
               COALESCE(ec.canonical_name, we.name, st.norm_name) AS exercise
          FROM workout_sets st
          JOIN workout_sessions s ON s.id = st.session_id AND s.status = 'finished'
@@ -75,6 +76,7 @@ export async function buildGymReport(env: Env, o: Opts): Promise<GymReport> {
     rpe: r.rpe == null ? null : Number(r.rpe),
     is_warmup: Number(r.is_warmup) === 1,
     weight_off: Number(r.weight_off) === 1,
+    machine: r.machine == null ? null : String(r.machine),
   }));
 
   const U = unit(o.imperial);
@@ -83,7 +85,7 @@ export async function buildGymReport(env: Env, o: Opts): Promise<GymReport> {
   if (o.report === "sets") {
     return {
       title: `Gym — every set (${range})`,
-      headers: ["Date", "Exercise", "Set", "Type", `Weight (${U})`, "Reps", "RPE", `Est 1RM (${U})`, "Weight feels off"],
+      headers: ["Date", "Exercise", "Set", "Type", `Weight (${U})`, "Reps", "RPE", `Est 1RM (${U})`, "Weight feels off", "Machine"],
       rows: sets.map((s) => [
         s.tracking_date,
         s.exercise,
@@ -94,6 +96,7 @@ export async function buildGymReport(env: Env, o: Opts): Promise<GymReport> {
         s.rpe ?? "",
         s.is_warmup ? "" : w(est1RM(s.weight_kg, s.reps), o.imperial),
         s.weight_off ? "yes" : "",
+        s.machine ?? "",
       ]),
     };
   }

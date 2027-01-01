@@ -577,7 +577,7 @@ export function usePatchSessionExercise() {
   });
 }
 
-/** Mark an exercise's weight as off (or not) for this workout. */
+/** Mark an exercise's weight as off (or not) for this workout, and which machine it was. */
 export function useSetWeightOff() {
   const qc = useQueryClient();
   const sync = useSyncSession();
@@ -585,13 +585,14 @@ export function useSetWeightOff() {
     mutationFn: ({
       sessionId,
       exId,
-      weight_off,
+      ...body
     }: {
       sessionId: string;
       exId: string;
       weight_off: boolean;
+      machine?: string | null;
     }) =>
-      api.patch<WorkoutSessionDetail>(`/api/workouts/${sessionId}/exercises/${exId}`, { weight_off }),
+      api.patch<WorkoutSessionDetail>(`/api/workouts/${sessionId}/exercises/${exId}`, body),
     onSuccess: (session) => {
       sync(session);
       // Strength numbers leave marked sets out. Refetched when next viewed.

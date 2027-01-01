@@ -214,6 +214,7 @@ export function ExerciseCard({
               last={exercise.last}
               imperial={imperial}
               weightOff={exercise.weight_off}
+              machine={exercise.machine}
               onCopy={copyLast}
             />
           </div>
@@ -246,11 +247,22 @@ export function ExerciseCard({
               {weightOff && (
                 <span className="block text-[11px]">
                   Today’s sets won’t count toward strength trends or records, and are only compared
-                  with other sets marked this way.
+                  with {exercise.machine ? "this same machine" : "other sets marked this way"}.
                 </span>
               )}
             </span>
           </label>
+          {weightOff && (
+            <MachineName
+              key={exercise.machine ?? ""}
+              current={exercise.machine}
+              known={exercise.machines}
+              disabled={setOff.isPending}
+              onSave={(machine) =>
+                setOff.mutate({ sessionId, exId: exercise.id, weight_off: true, machine })
+              }
+            />
+          )}
           {setOff.isError && (
             <p className="px-0.5 text-[11px] text-[var(--warn)]">
               Couldn’t save that: {setOff.error.message}
@@ -286,6 +298,57 @@ export function ExerciseCard({
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** Optional name for a machine that feels off: tap one used before, or type a new one. */
+function MachineName({
+  current,
+  known,
+  disabled,
+  onSave,
+}: {
+  current: string | null;
+  known: string[];
+  disabled: boolean;
+  onSave: (name: string | null) => void;
+}) {
+  const [name, setName] = useState(current ?? "");
+  const save = () => {
+    const v = name.trim();
+    if (v !== (current ?? "")) onSave(v || null);
+  };
+  const others = known.filter((k) => k.toLowerCase() !== current?.toLowerCase());
+  return (
+    <div className="mt-1.5 space-y-1.5 pl-6">
+      {others.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {others.map((k) => (
+            <button
+              key={k}
+              disabled={disabled}
+              onMouseDown={(e) => e.preventDefault()} // keep a half-typed name from saving first
+              onClick={() => onSave(k)}
+              className="rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-xs"
+            >
+              {k}
+            </button>
+          ))}
+        </div>
+      )}
+      <input
+        value={name}
+        maxLength={60}
+        disabled={disabled}
+        enterKeyHint="done"
+        aria-label="Machine name"
+        placeholder="Name this machine (optional)"
+        onChange={(e) => setName(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1.5 text-sm outline-none focus:border-[var(--pro)]"
+      />
     </div>
   );
 }

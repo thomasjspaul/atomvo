@@ -8,11 +8,13 @@ export function LastTimePanel({
   last,
   imperial,
   weightOff,
+  machine,
   onCopy,
 }: {
   last: LastExercisePerformance | null;
   imperial: boolean;
   weightOff: boolean;
+  machine: string | null;
   onCopy: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -20,7 +22,9 @@ export function LastTimePanel({
   if (!last) {
     return (
       <p className="px-0.5 text-[11px] text-[var(--text-dim)]">
-        {weightOff
+        {machine
+          ? `First time on “${machine}”.`
+          : weightOff
           ? "No earlier sets of this marked as feeling off."
           : "No previous record for this exercise."}
       </p>
