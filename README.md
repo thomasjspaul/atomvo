@@ -51,7 +51,7 @@ to test locally). It writes
 With `DEV_BYPASS=1` in `.dev.vars`, requests to localhost skip Cloudflare Access and use a dev
 identity. Requests to any other hostname never skip Access.
 
-`npm run icons` regenerates `public/pwa/*` from `assets/icon-source.png`.
+`npm run icons` regenerates `public/pwa/*` from `assets/icon.svg`.
 `VITE_APP_NAME` in `.env` (or a git-ignored `.env.local`) sets the app name.
 
 ## Deploying
