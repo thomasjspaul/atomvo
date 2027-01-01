@@ -1,3 +1,4 @@
+import type { LiftGoal } from "./liftGoals";
 import type { SlotCriteria } from "./muscles";
 export type { SlotCriteria } from "./muscles";
 
@@ -153,6 +154,8 @@ export interface Settings {
   bmr_mode: "manual" | "calculated" | "synced"; // which BMR source the calculated target uses
   current_gym_id: string | null; // scalar pointer into the gyms table; null = none picked
   start_page: StartPage; // which tab "/" opens
+  lift_goal: LiftGoal | null; // what the gym coach trains them for; null = not set
+  lift_notes: string | null; // free text for the gym coach
 }
 
 export const START_PAGES = ["food", "gym", "favourites", "progress", "memory"] as const;
@@ -530,6 +533,8 @@ export interface WorkoutExercise {
   slot_pending: boolean;
   /** What was picked for this same baseline slot in the most recent finished workout. */
   slot_last: { name: string; catalog_id: string | null; tracking_date: string } | null;
+  /** The weight felt off on this machine, so its numbers don't compare with other machines. */
+  weight_off: boolean;
 }
 
 export interface WorkoutSession {
@@ -660,6 +665,7 @@ export interface SharedWorkoutDetail {
   exercises: Array<{
     id: string;
     name: string;
+    weight_off: boolean;
     sets: Array<ExercisePerformedSet & { id: string }>;
   }>;
 }

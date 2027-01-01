@@ -87,16 +87,28 @@ export function summarize(sessions: CardioSession[], today: string, weeks: numbe
   return { today, weeks: out, recent: cardio.slice(0, 6), last_hard, has_data: sessions.length > 0 };
 }
 
+/** ?weeks= for the cardio endpoints: 9 unless asked, at most about a year. */
+export const cardioWeeks = (q: string | undefined): number =>
+  Math.min(53, Math.max(1, Math.round(Number(q)) || 9));
+
 export async function cardioSummary(env: Env, weeks = 9): Promise<CardioSummary> {
   const s = await getSettings(env);
   const today = todayTrackingDate(effectiveTimezone(env, s), rolloverHour(env, s));
   const from = addDays(weekStart(today), -7 * (weeks - 1));
   const rows = await env.DB.prepare(
     `SELECT tracking_date, occurred_at, data FROM whoop_data
-      WHERE file = 'workouts' AND tracking_date >= ? AND occurred_at IS NOT NULL`,
+      WHERE file = 'workouts' AND tracking_date >= ? AND occurred_at IS NOT NULL
+      ORDER BY source, occurred_at`,
   )
     .bind(from)
     .all<{ tracking_date: string; occurred_at: string; data: string }>();
-  const sessions = rows.results.map(toSession).filter((x): x is CardioSession => x != null);
+  // The same workout can be stored twice (API sync and CSV import, or two exports) with start
+  // times a little apart. Count it once; API rows sort first, so they win.
+  const sessions: CardioSession[] = [];
+  for (const x of rows.results.map(toSession)) {
+    if (!x) continue;
+    const t = Date.parse(x.started_at);
+    if (!sessions.some((y) => Math.abs(Date.parse(y.started_at) - t) < 3 * 60_000)) sessions.push(x);
+  }
   return summarize(sessions, today, weeks, Date.now());
 }

@@ -4,6 +4,7 @@
 import type { Env } from "./env";
 import type { ExercisePerformedSet, SetCoachResponse } from "../shared/types";
 import { fmtWeight, nextSetAdvice, todaysAim } from "../shared/todaysAim";
+import { LIFT_GOAL_INFO, repsFor } from "../shared/liftGoals";
 import { getSettings, rowToWorkoutSet } from "./db";
 import { setCoach } from "./ai";
 import { kgToLb, lbToKg } from "./nutrition";
@@ -21,21 +22,22 @@ function describeSets(sets: ExercisePerformedSet[], imperial: boolean): string {
     .join("; ");
 }
 
-/** This exercise's last few finished sessions, newest first. */
+/** This exercise's last few finished sessions, newest first, with the same "feels off" mark. */
 async function previousSessions(
   env: Env,
-  o: { normName: string; catalogId: string | null; sessionId: string; onOrBefore: string },
+  o: { normName: string; catalogId: string | null; sessionId: string; onOrBefore: string; weightOff: boolean },
 ): Promise<{ date: string; sets: ExercisePerformedSet[] }[]> {
   const rows = await env.DB.prepare(
     `SELECT st.*, s.tracking_date AS session_date
        FROM workout_sets st
        JOIN workout_sessions s ON s.id = st.session_id AND s.status = 'finished'
+       JOIN workout_exercises we ON we.id = st.workout_exercise_id AND we.weight_off = ?5
       WHERE (st.norm_name = ?1 OR (?2 IS NOT NULL AND st.catalog_id = ?2))
         AND s.id != ?3 AND s.tracking_date <= ?4
       ORDER BY s.tracking_date DESC, s.started_at DESC, st.set_number
       LIMIT 40`,
   )
-    .bind(o.normName, o.catalogId, o.sessionId, o.onOrBefore)
+    .bind(o.normName, o.catalogId, o.sessionId, o.onOrBefore, o.weightOff ? 1 : 0)
     .all<Record<string, unknown>>();
   const by = new Map<string, { date: string; sets: ExercisePerformedSet[] }>();
   for (const r of rows.results) {
@@ -54,7 +56,7 @@ export async function coachSets(
 ): Promise<SetCoachResponse | null> {
   const [ex, setRows, others, settings] = await Promise.all([
     env.DB.prepare(
-      `SELECT we.name, we.norm_name, we.catalog_id, we.target_sets, we.target_reps, we.position,
+      `SELECT we.name, we.norm_name, we.catalog_id, we.target_sets, we.target_reps, we.position, we.weight_off,
               ws.units, ws.tracking_date, ec.primary_muscle
          FROM workout_exercises we
          JOIN workout_sessions ws ON ws.id = we.session_id
@@ -69,6 +71,7 @@ export async function coachSets(
         target_sets: number | null;
         target_reps: string | null;
         position: number;
+        weight_off: number;
         units: string | null;
         tracking_date: string;
         primary_muscle: string | null;
@@ -93,7 +96,9 @@ export async function coachSets(
   const keep = o.setIds && new Set(o.setIds);
   const today = setRows.results.map(rowToWorkoutSet).filter((s) => !keep || keep.has(s.id));
   const imperial = (ex.units ?? settings.units) === "imperial";
-  const rule = nextSetAdvice(today, ex.target_reps, ex.target_sets, imperial);
+  const weightOff = ex.weight_off === 1;
+  const targetReps = repsFor(ex.target_reps, settings.lift_goal);
+  const rule = nextSetAdvice(today, targetReps, ex.target_sets, imperial);
   if (!rule) return null;
   const fallback: SetCoachResponse = { ...rule, from_ai: false };
   if (!env.COHERE_API_KEY) return fallback;
@@ -103,17 +108,25 @@ export async function coachSets(
     catalogId: ex.catalog_id,
     sessionId: o.sessionId,
     onOrBefore: ex.tracking_date,
+    weightOff,
   });
-  const aim = todaysAim(prev[0] ?? null, ex.target_reps, imperial);
+  const aim = todaysAim(prev[0] ?? null, targetReps, imperial);
   const working = today.filter((s) => !s.is_warmup && (s.reps ?? 0) > 0);
   const brief = [
     `Exercise: ${ex.name}${ex.primary_muscle ? ` (${ex.primary_muscle})` : ""}`,
-    `Plan: ${ex.target_sets ?? "about 3"} working sets${ex.target_reps ? ` of ${ex.target_reps} reps` : ""}. Working sets done so far: ${working.length}.`,
+    `Plan: ${ex.target_sets ?? "about 3"} working sets${targetReps ? ` of ${targetReps} reps` : ""}. Working sets done so far: ${working.length}.`,
+    ...(weightOff
+      ? [
+          "The lifter marked this machine as feeling off: the weight on the stack feels heavier or lighter than it should. Its numbers only compare with sets on machines marked the same way (the previous sessions below, if any). Go by reps and RPE, and don't compare it with their usual weight.",
+        ]
+      : []),
     `Today's aim: ${aim.headline}`,
     `Today's sets, in order: ${describeSets(today, imperial)}`,
     prev.length
       ? `Previous sessions, newest first:\n${prev.map((p) => `- ${p.date}: ${describeSets(p.sets, imperial)}`).join("\n")}`
-      : "No previous sessions of this exercise.",
+      : weightOff
+        ? "No previous sessions on a machine marked this way."
+        : "No previous sessions of this exercise.",
     others.results.length
       ? `Already done today: ${others.results.map((x) => `${x.name}${x.muscle ? ` (${x.muscle})` : ""} ${x.sets} sets`).join(", ")}`
       : "This is the first exercise today.",
@@ -122,7 +135,10 @@ export async function coachSets(
   const ai = await setCoach(env, {
     model: settings.cohere_model,
     unit: imperial ? "lb" : "kg",
-    goal: settings.goal,
+    goal: settings.lift_goal
+      ? LIFT_GOAL_INFO[settings.lift_goal].coach
+      : settings.goal.replace("_", " "),
+    notes: settings.lift_notes,
     brief,
   });
   if (!ai) return fallback;

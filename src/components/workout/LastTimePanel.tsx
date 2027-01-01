@@ -7,10 +7,12 @@ import { todayISO } from "../../lib/day";
 export function LastTimePanel({
   last,
   imperial,
+  weightOff,
   onCopy,
 }: {
   last: LastExercisePerformance | null;
   imperial: boolean;
+  weightOff: boolean;
   onCopy: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -18,7 +20,9 @@ export function LastTimePanel({
   if (!last) {
     return (
       <p className="px-0.5 text-[11px] text-[var(--text-dim)]">
-        No previous record for this exercise.
+        {weightOff
+          ? "No earlier sets of this marked as feeling off."
+          : "No previous record for this exercise."}
       </p>
     );
   }

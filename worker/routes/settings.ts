@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { AppContext } from "../env";
 import { START_PAGES } from "../../shared/types";
+import { LIFT_GOALS } from "../../shared/liftGoals";
 import { getSettings, nowIso } from "../db";
 import { num, bool } from "../util";
 import { ageFromBirthdate, kgToLb, mifflinStJeorBMR } from "../nutrition";
@@ -132,6 +133,14 @@ settings.put("/", async (c) => {
           : null
         : cur.current_gym_id,
     start_page: START_PAGES.find((p) => p === b.start_page) ?? cur.start_page,
+    lift_goal:
+      b.lift_goal === undefined
+        ? cur.lift_goal
+        : (LIFT_GOALS.find((g) => g === b.lift_goal) ?? null),
+    lift_notes:
+      b.lift_notes === undefined
+        ? cur.lift_notes
+        : String(b.lift_notes ?? "").trim().slice(0, 300) || null,
   };
   // keep the legacy flag consistent (unused by recompute now)
   next.adaptive_enabled = next.tdee_basis === "formula" ? 0 : 1;
@@ -142,7 +151,7 @@ settings.put("/", async (c) => {
        activity_multiplier=?, goal=?, surplus_kcal=?, protein_g_per_kg=?, bmr_source=?,
        adaptive_enabled=?, cohere_model=?, coach_style=?, focus_mode=?,
        target_mode=?, manual_calorie_target=?, manual_protein_target=?, protein_mode=?,
-       tdee_basis=?, hydration_target_ml=?, bmr_kcal=?, bmr_mode=?, current_gym_id=?, start_page=?, updated_at=?
+       tdee_basis=?, hydration_target_ml=?, bmr_kcal=?, bmr_mode=?, current_gym_id=?, start_page=?, lift_goal=?, lift_notes=?, updated_at=?
      WHERE id = 1`,
   )
     .bind(
@@ -171,6 +180,8 @@ settings.put("/", async (c) => {
       next.bmr_mode,
       next.current_gym_id,
       next.start_page,
+      next.lift_goal,
+      next.lift_notes,
       nowIso(),
     )
     .run();

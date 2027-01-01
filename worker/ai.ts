@@ -673,13 +673,16 @@ export interface SetCoachAI {
 /** Between-sets coaching from a plain-text brief. null with no API key or on any failure. */
 export async function setCoach(
   env: Env,
-  opts: { model?: string; unit: "lb" | "kg"; goal: string; brief: string },
+  opts: { model?: string; unit: "lb" | "kg"; goal: string; notes: string | null; brief: string },
 ): Promise<SetCoachAI | null> {
   if (!env.COHERE_API_KEY) return null;
   const model = opts.model || env.COHERE_MODEL || "command-a-plus-05-2026";
   const system = [
     "You are a strength coach talking to a lifter who is resting between sets. Decide what they should do on the NEXT set of this exercise.",
-    `Goal: ${opts.goal.replace("_", " ")}. They follow double progression: stay at a weight and add reps until every set reaches the top of the rep range at RPE 9 or easier, then add the smallest weight step. Working sets should land around RPE 8-9.`,
+    `Goal: ${opts.goal}. They follow double progression: stay at a weight and add reps until every set reaches the top of the rep range at RPE 9 or easier, then add the smallest weight step. Working sets should land around RPE 8-9 unless the goal says otherwise. When the plan gives a rep range, it wins over the goal's usual range.`,
+    ...(opts.notes
+      ? [`In their own words, what they want from training: "${opts.notes}". Let it shape your advice where it's relevant to this exercise.`]
+      : []),
     "RPE 10 = nothing left, 9 = one rep left, 8 = two left, 7 = three left. A missing RPE means it wasn't recorded; don't guess it.",
     "Use what the sets show: how reps and RPE changed from set to set, how today compares with previous sessions, and fatigue from exercises already done today.",
     "action: up = add weight, hold = same weight, down = reduce weight, done = stop this exercise and move on.",

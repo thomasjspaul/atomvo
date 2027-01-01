@@ -130,15 +130,19 @@ export async function lastPerformance(
     catalogId: string | null;
     beforeDate: string;
     excludeSessionId?: string | null;
+    /** Compare like with like: only sets whose "weight feels off" mark is the same. */
+    weightOff: boolean;
   },
 ): Promise<LastExercisePerformance | null> {
   const catId = opts.catalogId ?? null;
   const exclude = opts.excludeSessionId ?? null;
+  const off = opts.weightOff ? 1 : 0;
 
   const sess = await env.DB.prepare(
     `SELECT s.id AS id, s.tracking_date AS tracking_date
        FROM workout_sets st
        JOIN workout_sessions s ON s.id = st.session_id
+       JOIN workout_exercises we ON we.id = st.workout_exercise_id AND we.weight_off = ?
       WHERE (st.norm_name = ? OR (? IS NOT NULL AND st.catalog_id = ?))
         AND s.status = 'finished'
         AND s.tracking_date < ?
@@ -146,17 +150,18 @@ export async function lastPerformance(
       ORDER BY s.tracking_date DESC, s.started_at DESC
       LIMIT 1`,
   )
-    .bind(opts.normName, catId, catId, opts.beforeDate, exclude, exclude)
+    .bind(off, opts.normName, catId, catId, opts.beforeDate, exclude, exclude)
     .first<{ id: string; tracking_date: string }>();
   if (!sess) return null;
 
   const setsRes = await env.DB.prepare(
-    `SELECT set_number, weight_kg, reps, rpe, is_warmup
-       FROM workout_sets
-      WHERE session_id = ? AND (norm_name = ? OR (? IS NOT NULL AND catalog_id = ?))
-      ORDER BY set_number`,
+    `SELECT st.set_number, st.weight_kg, st.reps, st.rpe, st.is_warmup
+       FROM workout_sets st
+       JOIN workout_exercises we ON we.id = st.workout_exercise_id AND we.weight_off = ?
+      WHERE st.session_id = ? AND (st.norm_name = ? OR (? IS NOT NULL AND st.catalog_id = ?))
+      ORDER BY st.set_number`,
   )
-    .bind(sess.id, opts.normName, catId, catId)
+    .bind(off, sess.id, opts.normName, catId, catId)
     .all<Record<string, unknown>>();
 
   const sets: ExercisePerformedSet[] = setsRes.results.map((r) => ({
@@ -363,6 +368,7 @@ export async function sessionDetail(
       const normName = String(r.norm_name);
       const pending = Number(r.slot_pending ?? 0) === 1;
       const slot = parseSessionSlot(r.slot_json);
+      const weightOff = Number(r.weight_off ?? 0) === 1;
       const [last, extra] = await Promise.all([
         pending
           ? Promise.resolve(null)
@@ -371,6 +377,7 @@ export async function sessionDetail(
               catalogId,
               beforeDate: addDays(session.tracking_date, 1),
               excludeSessionId: sessionId,
+              weightOff,
             }),
         catalogExtras(env, catalogId),
       ]);
@@ -422,6 +429,7 @@ export async function sessionDetail(
         slot,
         slot_pending: pending && slot != null,
         slot_last: r.slot_key == null ? null : (slotLast.get(String(r.slot_key)) ?? null),
+        weight_off: weightOff,
       };
     }),
   );

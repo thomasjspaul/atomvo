@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import type { WorkoutExercise } from "../../types";
 import { aimMet, todaysAim, type AimKind } from "../../../shared/todaysAim";
+import { LIFT_GOAL_INFO, repsFor } from "../../../shared/liftGoals";
+import { useSettings } from "../../lib/queries";
 import { movementPurpose } from "../../../shared/muscles";
 
 const ICON: Record<AimKind, string> = {
@@ -20,10 +22,9 @@ export function TodaysAimPanel({
   imperial: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const aim = useMemo(
-    () => todaysAim(exercise.last, exercise.target_reps, imperial),
-    [exercise.last, exercise.target_reps, imperial],
-  );
+  const goal = useSettings().data?.settings.lift_goal ?? null;
+  const reps = repsFor(exercise.target_reps, goal);
+  const aim = useMemo(() => todaysAim(exercise.last, reps, imperial), [exercise.last, reps, imperial]);
   const met = aimMet(aim, exercise.sets);
   const purpose = (exercise.slot?.movements ?? []).map(movementPurpose).filter(Boolean).join(" ");
 
@@ -54,8 +55,10 @@ export function TodaysAimPanel({
         <div className="mt-1 space-y-1 leading-snug text-[var(--text-dim)]">
           <p>{aim.detail}</p>
           <p>
-            Sets: first at RPE 7, the rest at RPE 8–9 (1–2 reps left). Log ramp-up sets as
-            warm-ups.
+            {goal === "general"
+              ? "Sets: RPE 7–8 (2–3 reps left)."
+              : "Sets: first at RPE 7, the rest at RPE 8–9 (1–2 reps left)."}
+            {goal && ` Rest ${LIFT_GOAL_INFO[goal].rest}.`} Log ramp-up sets as warm-ups.
           </p>
           {purpose && <p>Why this slot: {purpose}</p>}
         </div>

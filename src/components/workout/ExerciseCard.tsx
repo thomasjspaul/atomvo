@@ -13,6 +13,7 @@ import {
   useAddSet,
   useDeleteSessionExercise,
   usePatchSessionExercise,
+  useSetWeightOff,
 } from "../../lib/queries";
 
 export function ExerciseCard({
@@ -40,6 +41,9 @@ export function ExerciseCard({
   const addSet = useAddSet();
   const removeExercise = useDeleteSessionExercise();
   const patchExercise = usePatchSessionExercise();
+  const setOff = useSetWeightOff();
+  // Show the tap at once; the server's answer also brings the matching "last time".
+  const weightOff = setOff.isPending ? setOff.variables.weight_off : exercise.weight_off;
   const [menuOpen, setMenuOpen] = useState(false);
   const [altOpen, setAltOpen] = useState(false);
   const [slotOpen, setSlotOpen] = useState(false);
@@ -206,7 +210,12 @@ export function ExerciseCard({
             <TodaysAimPanel exercise={exercise} imperial={imperial} />
           </div>
           <div className="mt-1.5">
-            <LastTimePanel last={exercise.last} imperial={imperial} onCopy={copyLast} />
+            <LastTimePanel
+              last={exercise.last}
+              imperial={imperial}
+              weightOff={exercise.weight_off}
+              onCopy={copyLast}
+            />
           </div>
 
           <div className="mt-2 space-y-1.5">
@@ -222,6 +231,31 @@ export function ExerciseCard({
           >
             ＋ Add set
           </button>
+          <label className="mt-2 flex items-start gap-2 px-0.5 text-xs text-[var(--text-dim)]">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={weightOff}
+              disabled={setOff.isPending}
+              onChange={(e) =>
+                setOff.mutate({ sessionId, exId: exercise.id, weight_off: e.target.checked })
+              }
+            />
+            <span>
+              Weight feels off on this machine
+              {weightOff && (
+                <span className="block text-[11px]">
+                  Today’s sets won’t count toward strength trends or records, and are only compared
+                  with other sets marked this way.
+                </span>
+              )}
+            </span>
+          </label>
+          {setOff.isError && (
+            <p className="px-0.5 text-[11px] text-[var(--warn)]">
+              Couldn’t save that: {setOff.error.message}
+            </p>
+          )}
           {coach && <CoachPanel sessionId={sessionId} exercise={exercise} imperial={imperial} />}
         </>
       )}

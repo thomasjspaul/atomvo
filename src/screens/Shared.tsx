@@ -6,6 +6,7 @@ import { WorkoutSessionView } from "../components/workout/WorkoutSessionView";
 import { StrengthVsWeightCard } from "../components/workout/StrengthVsWeightCard";
 import { MuscleProgressCard } from "../components/workout/MuscleProgressCard";
 import { MuscleBalanceCard } from "../components/workout/MuscleBalanceCard";
+import { CardioProgressCard } from "../components/workout/CardioCard";
 import { GymSourceContext } from "../lib/gymSource";
 import { useSharedInfo, useSharedWorkout, useSharedWorkouts } from "../lib/queries";
 
@@ -65,6 +66,9 @@ export function Shared({ token }: { token: string }) {
             </WhenVisible>
             <WhenVisible minHeight={340}>
               <MuscleBalanceCard />
+            </WhenVisible>
+            <WhenVisible minHeight={340}>
+              <CardioProgressCard />
             </WhenVisible>
           </div>
         )}

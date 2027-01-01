@@ -13,6 +13,7 @@ import {
 import { Button, Card, Field, Select, Spinner, TextInput } from "../components/ui";
 import { Screen } from "../App";
 import { calendarDate, cmToFtIn, displayWeight, ftInToCm, syncedAt } from "../lib/format";
+import { LIFT_GOALS, LIFT_GOAL_INFO } from "../../shared/liftGoals";
 import { START_PAGE_OPTIONS } from "../lib/startPage";
 import type { Settings as SettingsT } from "../types";
 
@@ -390,6 +391,38 @@ export function Settings() {
           </div>
           </>
           )}
+        </Card>
+
+        <Card className="space-y-3">
+          <h2 className="text-sm font-semibold">Gym coach</h2>
+          <Field
+            label="Training goal"
+            hint={
+              s.lift_goal
+                ? `${LIFT_GOAL_INFO[s.lift_goal].hint} Rep targets in your baselines still win.`
+                : "Shapes “Today’s aim” and “Ask coach” in your workouts."
+            }
+          >
+            <Select
+              value={s.lift_goal ?? ""}
+              onChange={(e) => set("lift_goal", (e.target.value || null) as SettingsT["lift_goal"])}
+            >
+              <option value="">Not set</option>
+              {LIFT_GOALS.map((g) => (
+                <option key={g} value={g}>
+                  {LIFT_GOAL_INFO[g].label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Anything else the coach should know" hint="Optional. Sent to the AI when you tap “Ask coach”.">
+            <TextInput
+              maxLength={300}
+              placeholder="e.g. bring up my shoulders, easy on my left knee"
+              value={s.lift_notes ?? ""}
+              onChange={(e) => set("lift_notes", e.target.value || null)}
+            />
+          </Field>
         </Card>
 
         <Card className="space-y-3">

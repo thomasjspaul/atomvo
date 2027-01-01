@@ -245,10 +245,12 @@ export function useWhoopStatus() {
   });
 }
 
-export function useCardio() {
+export function useCardio(weeks = 9) {
+  const { base, shared } = useGymSource();
   return useQuery({
-    queryKey: ["cardio"],
-    queryFn: () => api.get<CardioSummary>("/api/whoop/cardio"),
+    queryKey: ["cardio", weeks, base],
+    queryFn: () =>
+      api.get<CardioSummary>(`${shared ? base : "/api/whoop"}/cardio?weeks=${weeks}`),
     staleTime: 5 * 60_000,
   });
 }
@@ -572,6 +574,31 @@ export function usePatchSessionExercise() {
         body,
       ),
     onSuccess: sync,
+  });
+}
+
+/** Mark an exercise's weight as off (or not) for this workout. */
+export function useSetWeightOff() {
+  const qc = useQueryClient();
+  const sync = useSyncSession();
+  return useMutation({
+    mutationFn: ({
+      sessionId,
+      exId,
+      weight_off,
+    }: {
+      sessionId: string;
+      exId: string;
+      weight_off: boolean;
+    }) =>
+      api.patch<WorkoutSessionDetail>(`/api/workouts/${sessionId}/exercises/${exId}`, { weight_off }),
+    onSuccess: (session) => {
+      sync(session);
+      // Strength numbers leave marked sets out. Refetched when next viewed.
+      for (const key of ["strength", "exercise-search", "exercise-progress"])
+        qc.invalidateQueries({ queryKey: [key], refetchType: "none" });
+      qc.invalidateQueries({ queryKey: ["workouts", "muscle-progress"], refetchType: "none" });
+    },
   });
 }
 

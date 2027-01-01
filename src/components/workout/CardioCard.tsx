@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { CardioSession, CardioSummary, CardioWeek } from "../../types";
 import { useCardio } from "../../lib/queries";
 import { calendarDate } from "../../lib/format";
-import { Card } from "../ui";
+import { Card, Spinner } from "../ui";
 
 const LEG_TARGETS = new Set(["quads", "hamstrings", "glutes"]);
 const LEG_WINDOW_H = 24;
@@ -47,8 +47,8 @@ function WeeklyBars({
   return (
     <div>
       <div
-        className="flex items-end gap-[2px] border-b border-[var(--border)]"
-        style={{ height: H + 14 }}
+        className="flex items-end border-b border-[var(--border)]"
+        style={{ height: H + 14, gap: weeks.length > 30 ? 1 : 2 }}
         role="list"
         aria-label="Cardio minutes per week"
       >
@@ -64,10 +64,10 @@ function WeeklyBars({
               onClick={() => onSelect(i)}
               title={`${shortDate(w.week_start)}: ${w.cardio_minutes} min`}
               aria-label={`Week of ${shortDate(w.week_start)}: ${w.cardio_minutes} minutes of cardio`}
-              className="flex h-full flex-1 flex-col items-center justify-end"
+              className="flex h-full min-w-0 flex-1 flex-col items-center justify-end"
             >
               {(isSel || isLast) && (
-                <span className="mb-0.5 text-[10px] tabular-nums text-[var(--text)]">
+                <span className="mb-0.5 whitespace-nowrap text-[10px] tabular-nums text-[var(--text)]">
                   {w.cardio_minutes}
                 </span>
               )}
@@ -137,8 +137,8 @@ export function CardioCard() {
       </p>
       {d.recent.length > 0 && (
         <div className="space-y-0.5 border-t border-[var(--border)] pt-1.5">
-          {d.recent.slice(0, 4).map((s) => (
-            <SessionRow key={s.started_at} s={s} today={d.today} />
+          {d.recent.slice(0, 4).map((s, n) => (
+            <SessionRow key={n} s={s} today={d.today} />
           ))}
         </div>
       )}
@@ -147,6 +147,102 @@ export function CardioCard() {
         cardio; lifting, chores and yoga don't. Easy cardio barely affects muscle gain; keep hard
         sessions away from leg days.
       </p>
+    </Card>
+  );
+}
+
+const RANGES = [
+  { weeks: 13, label: "90d" },
+  { weeks: 26, label: "6mo" },
+  { weeks: 52, label: "1y" },
+];
+
+const mean = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : 0);
+
+/** Progress page (and the trainer's): weekly cardio over months. Hidden with no Whoop data. */
+export function CardioProgressCard() {
+  const [weeks, setWeeks] = useState(13);
+  const [sel, setSel] = useState<number | null>(null);
+  const q = useCardio(weeks);
+  const d = q.data;
+  if (d && !d.has_data && weeks === RANGES[2].weeks) return null;
+
+  // Averages use complete weeks only, from the first one with any Whoop activity.
+  const full = d?.weeks.slice(0, -1) ?? [];
+  const first = full.findIndex((w) => w.cardio_minutes || w.lifting_sessions || w.other_minutes);
+  const counted = first < 0 ? [] : full.slice(first);
+  const last4 = counted.slice(-4);
+  const before4 = counted.slice(-8, -4);
+  const change = mean(last4.map((w) => w.cardio_minutes)) - mean(before4.map((w) => w.cardio_minutes));
+  const i = d ? Math.min(sel ?? d.weeks.length - 1, d.weeks.length - 1) : 0;
+
+  return (
+    <Card className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-semibold">Cardio</h2>
+        <div className="flex gap-1 rounded-lg bg-[var(--surface-2)] p-0.5 text-[11px]">
+          {RANGES.map((r) => (
+            <button
+              key={r.weeks}
+              onClick={() => {
+                setWeeks(r.weeks);
+                setSel(null);
+              }}
+              className={`rounded px-2 py-0.5 ${
+                weeks === r.weeks ? "bg-[var(--surface)] font-medium" : "text-[var(--text-dim)]"
+              }`}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {!d && q.error ? (
+        <p className="text-xs text-[var(--warn)]">{q.error.message}</p>
+      ) : !d ? (
+        <div className="py-6 text-center">
+          <Spinner />
+        </div>
+      ) : !d.has_data ? (
+        <p className="text-xs text-[var(--text-dim)]">No Whoop activity in this range.</p>
+      ) : (
+        <>
+          {counted.length > 0 && (
+            <div>
+              <span className="text-2xl font-semibold tabular-nums">
+                {mean(counted.map((w) => w.cardio_minutes))}
+              </span>{" "}
+              <span className="text-[11px] text-[var(--text-dim)]">
+                min a week on average · {mean(counted.map((w) => w.hard_minutes))} of them hard
+              </span>
+              {before4.length === 4 && (
+                <p className="text-xs text-[var(--text-dim)]">
+                  Last 4 full weeks:{" "}
+                  {change === 0
+                    ? "same as the 4 before."
+                    : `${Math.abs(change)} min a week ${change > 0 ? "more" : "less"} than the 4 before.`}
+                </p>
+              )}
+            </div>
+          )}
+          <WeeklyBars weeks={d.weeks} selected={i} onSelect={setSel} />
+          <p className="text-[11px] leading-snug text-[var(--text-dim)]">
+            {weekLine(d.weeks[i], i === d.weeks.length - 1)}
+          </p>
+          {d.recent.length > 0 && (
+            <div className="space-y-0.5 border-t border-[var(--border)] pt-1.5">
+              {d.recent.map((s, n) => (
+                <SessionRow key={n} s={s} today={d.today} />
+              ))}
+            </div>
+          )}
+          <p className="text-[10px] leading-snug text-[var(--text-dim)]">
+            From Whoop. Tap a bar for that week. Hard = strain 12+ or 10+ min in heart-rate zones
+            4–5; hard minutes are time in those zones.
+          </p>
+        </>
+      )}
     </Card>
   );
 }

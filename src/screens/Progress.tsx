@@ -21,6 +21,7 @@ import { GymProgressCard } from "../components/workout/GymProgressCard";
 import { MuscleProgressCard } from "../components/workout/MuscleProgressCard";
 import { ShareCard } from "../components/workout/ShareCard";
 import { MuscleBalanceCard } from "../components/workout/MuscleBalanceCard";
+import { CardioProgressCard } from "../components/workout/CardioCard";
 import { StrengthVsWeightCard } from "../components/workout/StrengthVsWeightCard";
 import { ExerciseNamesCard } from "../components/workout/ExerciseNamesCard";
 import { WaistCard } from "../components/insights/WaistCard";
@@ -124,6 +125,9 @@ export function Progress() {
           </WhenVisible>
           <WhenVisible minHeight={340}>
             <MuscleBalanceCard />
+          </WhenVisible>
+          <WhenVisible minHeight={340}>
+            <CardioProgressCard />
           </WhenVisible>
           <WhenVisible minHeight={600}>
             <GymProgressCard imperial={imperial} />

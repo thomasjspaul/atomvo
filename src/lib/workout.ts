@@ -92,7 +92,12 @@ export type ViewableSession = Pick<
   "title" | "tracking_date" | "template_name"
 > & {
   gym_name?: string | null;
-  exercises: Array<{ id: string; name: string; sets: Array<ExercisePerformedSet & { id: string }> }>;
+  exercises: Array<{
+    id: string;
+    name: string;
+    weight_off: boolean;
+    sets: Array<ExercisePerformedSet & { id: string }>;
+  }>;
 };
 
 /** Plain-text summary of a session for sharing/pasting: name, each exercise, each set. */
@@ -103,7 +108,7 @@ export function sessionToPlainText(session: ViewableSession, imperial: boolean):
   for (const ex of session.exercises) {
     if (!ex.sets.length) continue;
     lines.push("");
-    lines.push(ex.name);
+    lines.push(ex.weight_off ? `${ex.name} (weight felt off)` : ex.name);
     for (const s of ex.sets) {
       const label = s.is_warmup ? "W" : String(s.set_number);
       lines.push(`${label}. ${setSummary(s, imperial)}`);

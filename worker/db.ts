@@ -1,3 +1,4 @@
+import { LIFT_GOALS } from "../shared/liftGoals";
 import type { Env } from "./env";
 import type {
   CoachMessage,
@@ -72,6 +73,8 @@ export async function getSettings(env: Env): Promise<Settings> {
       r.bmr_mode === "manual" || r.bmr_mode === "synced" ? r.bmr_mode : "calculated",
     current_gym_id: r.current_gym_id == null ? null : String(r.current_gym_id),
     start_page: START_PAGES.find((p) => p === r.start_page) ?? "food",
+    lift_goal: LIFT_GOALS.find((g) => g === r.lift_goal) ?? null,
+    lift_notes: r.lift_notes ? String(r.lift_notes) : null,
   };
 }
 

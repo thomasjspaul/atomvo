@@ -1,9 +1,9 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
-import { Navigate, Route, Routes, useNavigate } from "react-router";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { BottomNav } from "./components/BottomNav";
 import { LogMealSheet } from "./screens/LogMeal";
 import { Today } from "./screens/Today";
-import { useSettings, useWhoopAutoSync } from "./lib/queries";
+import { useActiveWorkout, useSettings, useWhoopAutoSync } from "./lib/queries";
 import { rememberedStartPage, rememberStartPage, startPath } from "./lib/startPage";
 
 const History = lazy(() => import("./screens/History").then((m) => ({ default: m.History })));
@@ -21,11 +21,29 @@ export const useLogSheet = () => useContext(LogSheetContext);
 export function App() {
   const [logOpen, setLogOpen] = useState(false);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   useWhoopAutoSync();
   const startPage = useSettings().data?.settings.start_page;
   useEffect(() => {
     if (startPage) rememberStartPage(startPage);
   }, [startPage]);
+
+  const logButtons = (
+    <div className="fixed inset-x-0 z-40 flex justify-center gap-2 bottom-[calc(4.75rem+env(safe-area-inset-bottom))]">
+      <button
+        onClick={() => setLogOpen(true)}
+        className="rounded-full bg-[var(--pro)] px-5 py-3 text-sm font-semibold text-black shadow-lg shadow-black/30 active:brightness-95"
+      >
+        ＋ Log meal
+      </button>
+      <button
+        onClick={() => navigate("/workout")}
+        className="rounded-full bg-[var(--pro)] px-5 py-3 text-sm font-semibold text-black shadow-lg shadow-black/30 active:brightness-95"
+      >
+        ＋ Log gym
+      </button>
+    </div>
+  );
 
   return (
     <LogSheetContext.Provider value={{ open: () => setLogOpen(true) }}>
@@ -45,26 +63,22 @@ export function App() {
           </Suspense>
         </main>
 
-        <div className="fixed inset-x-0 z-40 flex justify-center gap-2 bottom-[calc(4.75rem+env(safe-area-inset-bottom))]">
-          <button
-            onClick={() => setLogOpen(true)}
-            className="rounded-full bg-[var(--pro)] px-5 py-3 text-sm font-semibold text-black shadow-lg shadow-black/30 active:brightness-95"
-          >
-            ＋ Log meal
-          </button>
-          <button
-            onClick={() => navigate("/workout")}
-            className="rounded-full bg-[var(--pro)] px-5 py-3 text-sm font-semibold text-black shadow-lg shadow-black/30 active:brightness-95"
-          >
-            ＋ Log gym
-          </button>
-        </div>
+        {pathname === "/workout" ? (
+          <GymLogButtons>{logButtons}</GymLogButtons>
+        ) : (
+          logButtons
+        )}
 
         <BottomNav />
         <LogMealSheet open={logOpen} onClose={() => setLogOpen(false)} />
       </div>
     </LogSheetContext.Provider>
   );
+}
+
+/** Gym tab: no floating buttons over the sets while a workout is in progress. */
+function GymLogButtons({ children }: { children: ReactNode }) {
+  return useActiveWorkout().data?.session ? null : children;
 }
 
 /** "/" (where the installed app opens) → the opening page picked in Settings. */

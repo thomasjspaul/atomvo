@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { AppContext, Env } from "../env";
 import type { ShareLink, SharedWorkoutDetail, SharedWorkoutSummary } from "../../shared/types";
+import { cardioSummary, cardioWeeks } from "../cardio";
 import { getSettings, nowIso } from "../db";
 import { sessionSummaries } from "../gym";
 import {
@@ -70,10 +71,10 @@ share.get("/:token/workouts/:id", async (c) => {
       .bind(id)
       .first<{ id: string; tracking_date: string; title: string | null; template_name: string | null }>(),
     c.env.DB.prepare(
-      "SELECT id, name FROM workout_exercises WHERE session_id = ? ORDER BY position, created_at",
+      "SELECT id, name, weight_off FROM workout_exercises WHERE session_id = ? ORDER BY position, created_at",
     )
       .bind(id)
-      .all<{ id: string; name: string }>(),
+      .all<{ id: string; name: string; weight_off: number }>(),
     c.env.DB.prepare(
       `SELECT id, workout_exercise_id, set_number, weight_kg, reps, rpe, is_warmup
          FROM workout_sets WHERE session_id = ? ORDER BY set_number`,
@@ -95,6 +96,7 @@ share.get("/:token/workouts/:id", async (c) => {
     exercises: exs.results.map((e) => ({
       id: e.id,
       name: e.name,
+      weight_off: e.weight_off === 1,
       sets: sets.results
         .filter((x) => x.workout_exercise_id === e.id)
         .map(({ workout_exercise_id: _, is_warmup, ...x }) => ({ ...x, is_warmup: is_warmup === 1 })),
@@ -121,6 +123,16 @@ share.get("/:token/key-lifts", async (c) => c.json({ lifts: await getKeyLifts(c.
 share.get("/:token/body", async (c) => {
   const start = await windowStart(c.env, rangeDays(c.req.query("range")));
   return c.json({ body: await relativeBody(c.env, start) });
+});
+
+// Weekly cardio. Calories and clock times aren't shown on the page, so they're left out.
+share.get("/:token/cardio", async (c) => {
+  const d = await cardioSummary(c.env, cardioWeeks(c.req.query("weeks")));
+  return c.json({
+    ...d,
+    last_hard: null,
+    recent: d.recent.map((s) => ({ ...s, kcal: null, started_at: "", ended_at: "" })),
+  });
 });
 
 /** Owner side (behind Access): see, create or turn off the link. One active link at a time. */

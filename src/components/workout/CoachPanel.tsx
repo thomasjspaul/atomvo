@@ -1,6 +1,7 @@
 import type { WorkoutExercise } from "../../types";
 import { fmtWeight, nextSetAdvice, type NextSetAction } from "../../../shared/todaysAim";
-import { useSetCoach } from "../../lib/queries";
+import { repsFor } from "../../../shared/liftGoals";
+import { useSetCoach, useSettings } from "../../lib/queries";
 import { Spinner } from "../ui";
 
 const LABEL: Record<NextSetAction, string> = {
@@ -40,12 +41,13 @@ export function CoachPanel({
   imperial: boolean;
 }) {
   const { data, ask, isAsking, error } = useSetCoach(sessionId, exercise.id);
+  const goal = useSettings().data?.settings.lift_goal ?? null;
   const done = setsDone(exercise);
   const working = done.filter((s) => !s.is_warmup && (s.reps ?? 0) > 0);
   if (!working.length) return null;
 
   const quick = isAsking || error
-    ? nextSetAdvice(done, exercise.target_reps, exercise.target_sets, imperial)
+    ? nextSetAdvice(done, repsFor(exercise.target_reps, goal), exercise.target_sets, imperial)
     : null;
   const advice = quick ?? data?.advice ?? null;
   const afterSet = quick ? working.length : data?.afterSet;

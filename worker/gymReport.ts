@@ -28,6 +28,7 @@ type SetRow = {
   reps: number | null;
   rpe: number | null;
   is_warmup: boolean;
+  weight_off: boolean; // kept out of records and top weights
 };
 
 const unit = (imperial: boolean) => (imperial ? "lb" : "kg");
@@ -49,6 +50,7 @@ export async function buildGymReport(env: Env, o: Opts): Promise<GymReport> {
     env.DB.prepare(
       `SELECT st.session_id, st.workout_exercise_id, st.norm_name, st.set_number,
               st.weight_kg, st.reps, st.rpe, st.is_warmup, s.tracking_date,
+              COALESCE(we.weight_off, 0) AS weight_off,
               COALESCE(ec.canonical_name, we.name, st.norm_name) AS exercise
          FROM workout_sets st
          JOIN workout_sessions s ON s.id = st.session_id AND s.status = 'finished'
@@ -72,6 +74,7 @@ export async function buildGymReport(env: Env, o: Opts): Promise<GymReport> {
     reps: r.reps == null ? null : Number(r.reps),
     rpe: r.rpe == null ? null : Number(r.rpe),
     is_warmup: Number(r.is_warmup) === 1,
+    weight_off: Number(r.weight_off) === 1,
   }));
 
   const U = unit(o.imperial);
@@ -80,7 +83,7 @@ export async function buildGymReport(env: Env, o: Opts): Promise<GymReport> {
   if (o.report === "sets") {
     return {
       title: `Gym — every set (${range})`,
-      headers: ["Date", "Exercise", "Set", "Type", `Weight (${U})`, "Reps", "RPE", `Est 1RM (${U})`],
+      headers: ["Date", "Exercise", "Set", "Type", `Weight (${U})`, "Reps", "RPE", `Est 1RM (${U})`, "Weight feels off"],
       rows: sets.map((s) => [
         s.tracking_date,
         s.exercise,
@@ -90,6 +93,7 @@ export async function buildGymReport(env: Env, o: Opts): Promise<GymReport> {
         s.reps ?? "",
         s.rpe ?? "",
         s.is_warmup ? "" : w(est1RM(s.weight_kg, s.reps), o.imperial),
+        s.weight_off ? "yes" : "",
       ]),
     };
   }
@@ -148,7 +152,7 @@ export async function buildGymReport(env: Env, o: Opts): Promise<GymReport> {
         let best1: { e: number; date: string; reps: number | null; kg: number | null } | null = null;
         let bestW: { kg: number; date: string; reps: number | null } | null = null;
         for (const x of g.sets) {
-          if (x.is_warmup) continue;
+          if (x.is_warmup || x.weight_off) continue;
           const e = est1RM(x.weight_kg, x.reps);
           if (e != null && (!best1 || e > best1.e))
             best1 = { e, date: x.tracking_date, reps: x.reps, kg: x.weight_kg };
@@ -186,6 +190,7 @@ export async function buildGymReport(env: Env, o: Opts): Promise<GymReport> {
       let topW: number | null = null;
       let top1: number | null = null;
       for (const x of working) {
+        if (x.weight_off) continue;
         if (x.weight_kg != null && (topW == null || x.weight_kg > topW)) topW = x.weight_kg;
         const e = est1RM(x.weight_kg, x.reps);
         if (e != null && (top1 == null || e > top1)) top1 = e;

@@ -25,7 +25,8 @@ export async function windowStart(env: Env, days: number): Promise<string> {
 
 /**
  * Best estimated 1RM (Epley) per exercise per day, for the strength indexes. Sets over 12
- * reps are left out (the estimate gets unreliable), as are warm-ups and bodyweight sets.
+ * reps are left out (the estimate gets unreliable), as are warm-ups, bodyweight sets and machines
+ * marked "weight feels off".
  * e1rm_rpe_kg adds reps in reserve from RPE; the client fills sessions without it from the
  * lift's usual effort.
  */
@@ -40,8 +41,10 @@ export async function strengthPoints(env: Env, start: string): Promise<StrengthP
                      THEN st.weight_kg * (1 + (st.reps + 10 - st.rpe) / 30.0) END) AS e1rm_rpe
        FROM workout_sets st
        JOIN workout_sessions s ON s.id = st.session_id AND s.status = 'finished'
+       LEFT JOIN workout_exercises we ON we.id = st.workout_exercise_id
        LEFT JOIN exercise_catalog ec ON ec.id = st.catalog_id
       WHERE s.tracking_date >= ? AND st.is_warmup = 0
+        AND COALESCE(we.weight_off, 0) = 0
         AND st.weight_kg > 0 AND st.reps BETWEEN 1 AND 12
       GROUP BY st.norm_name, s.tracking_date
       ORDER BY s.tracking_date`,

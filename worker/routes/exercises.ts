@@ -420,6 +420,7 @@ exercises.get("/history", async (c) => {
     normName: norm || " ",
     catalogId,
     beforeDate: addDays(today, 1),
+    weightOff: false,
   });
   return c.json({ last });
 });

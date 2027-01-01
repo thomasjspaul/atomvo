@@ -32,8 +32,8 @@ export function ShareCard() {
       <div>
         <h2 className="text-sm font-semibold">Share with your trainer</h2>
         <p className="text-xs text-[var(--text-dim)]">
-          A read-only page with your workouts and gym progress. Anyone who has the link can open
-          it, without logging in. Food isn’t included, and body weight only shows as % change.
+          A read-only page with your workouts, gym progress and Whoop cardio. Anyone who has the
+          link can open it, without logging in. Food isn’t included, and body weight only shows as % change.
         </p>
       </div>
       {q.isLoading ? (

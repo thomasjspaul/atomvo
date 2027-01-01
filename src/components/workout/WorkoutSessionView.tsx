@@ -57,7 +57,12 @@ export function WorkoutSessionView({
       <div className="space-y-2">
         {session.exercises.map((ex) => (
           <div key={ex.id} className="rounded-lg bg-[var(--surface-2)] px-2.5 py-2 text-sm">
-            <div className="font-medium">{ex.name}</div>
+            <div className="font-medium">
+              {ex.name}
+              {ex.weight_off && (
+                <span className="ml-1.5 text-[11px] font-normal text-[var(--warn)]">weight felt off</span>
+              )}
+            </div>
             {ex.sets.length ? (
               <div className="mt-0.5 space-y-0.5 text-[11px] text-[var(--text-dim)]">
                 {ex.sets.map((s) => (

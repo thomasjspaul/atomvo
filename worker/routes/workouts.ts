@@ -150,8 +150,9 @@ workouts.get("/exercise-search", async (c) => {
             MAX(st.catalog_id) AS catalog_id,
             MAX(s.tracking_date) AS last_done,
             COUNT(DISTINCT s.id) AS sessions,
-            MAX(CASE WHEN st.is_warmup = 0 THEN st.weight_kg END) AS top_weight_kg,
-            MAX(CASE WHEN st.is_warmup = 0 AND st.weight_kg IS NOT NULL AND st.reps IS NOT NULL
+            MAX(CASE WHEN st.is_warmup = 0 AND COALESCE(we.weight_off, 0) = 0 THEN st.weight_kg END) AS top_weight_kg,
+            MAX(CASE WHEN st.is_warmup = 0 AND COALESCE(we.weight_off, 0) = 0
+                      AND st.weight_kg IS NOT NULL AND st.reps IS NOT NULL
                      THEN st.weight_kg * (1 + st.reps / 30.0) END) AS top_est_1rm,
             COALESCE(SUM(CASE WHEN st.is_warmup = 0
                               THEN COALESCE(st.weight_kg, 0) * COALESCE(st.reps, 0) END), 0) AS total_volume_kg
@@ -195,14 +196,16 @@ workouts.get("/progress", async (c) => {
   );
   const rows = await c.env.DB.prepare(
     `SELECT s.tracking_date AS date,
-            MAX(CASE WHEN st.is_warmup = 0 THEN st.weight_kg END) AS top_weight_kg,
-            MAX(CASE WHEN st.is_warmup = 0 AND st.weight_kg IS NOT NULL AND st.reps IS NOT NULL
+            MAX(CASE WHEN st.is_warmup = 0 AND COALESCE(we.weight_off, 0) = 0 THEN st.weight_kg END) AS top_weight_kg,
+            MAX(CASE WHEN st.is_warmup = 0 AND COALESCE(we.weight_off, 0) = 0
+                      AND st.weight_kg IS NOT NULL AND st.reps IS NOT NULL
                      THEN st.weight_kg * (1 + st.reps / 30.0) END) AS top_est_1rm,
             COALESCE(SUM(CASE WHEN st.is_warmup = 0
                               THEN COALESCE(st.weight_kg, 0) * COALESCE(st.reps, 0) END), 0) AS volume_kg,
             AVG(CASE WHEN st.is_warmup = 0 THEN st.rpe END) AS avg_rpe
        FROM workout_sets st
        JOIN workout_sessions s ON s.id = st.session_id AND s.status = 'finished'
+       LEFT JOIN workout_exercises we ON we.id = st.workout_exercise_id
       WHERE s.tracking_date >= ?
         AND (st.norm_name = ? OR (? != '' AND st.catalog_id = ?))
       GROUP BY s.tracking_date
@@ -509,9 +512,15 @@ workouts.patch("/:id/exercises/:exId", async (c) => {
     fields.push("target_reps = ?");
     vals.push(b.target_reps ? String(b.target_reps) : null);
   }
+  // A swapped exercise is a different machine, so the mark doesn't carry over.
+  const swapped = b.name !== undefined || b.catalog_id !== undefined;
+  if (b.weight_off !== undefined || swapped) {
+    fields.push("weight_off = ?");
+    vals.push(b.weight_off !== undefined && bool(b.weight_off) ? 1 : 0);
+  }
 
   let reResolved: Awaited<ReturnType<typeof resolveExercise>> | null = null;
-  if (b.name !== undefined || b.catalog_id !== undefined) {
+  if (swapped) {
     reResolved = await resolveExercise(
       c.env,
       b.name !== undefined ? String(b.name) : String(ex.name),
